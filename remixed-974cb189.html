@@ -1,0 +1,2201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EmoTrack – UI Prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #151820;
+    --surface2: #1c1f2a;
+    --surface3: #222636;
+    --border: rgba(255,255,255,0.07);
+    --accent: #7c6ff7;
+    --accent2: #e879a0;
+    --accent3: #38d9b4;
+    --accent4: #f5a623;
+    --text: #eef0f8;
+    --text2: #8a8fa8;
+    --text3: #555a75;
+    --danger: #f05c6e;
+    --happy: #f5a623;
+    --sad: #7c9bff;
+    --calm: #38d9b4;
+    --angry: #f05c6e;
+    --anxious: #c07aff;
+    --radius: 20px;
+    --radius-sm: 12px;
+    --shadow: 0 8px 32px rgba(0,0,0,0.4);
+    --glow: 0 0 40px rgba(124,111,247,0.15);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px 80px;
+  }
+
+  h1, h2, h3, h4, .logo-text { font-family: 'Sora', sans-serif; }
+
+  /* ── HEADER ── */
+  .page-header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+  .page-header .badge {
+    display: inline-block;
+    background: rgba(124,111,247,0.12);
+    border: 1px solid rgba(124,111,247,0.3);
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 6px 16px;
+    border-radius: 50px;
+    margin-bottom: 20px;
+    font-family: 'Sora', sans-serif;
+  }
+  .page-header h1 {
+    font-size: clamp(28px,4vw,42px);
+    font-weight: 700;
+    background: linear-gradient(135deg, #eef0f8 30%, #7c6ff7 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 12px;
+  }
+  .page-header p {
+    color: var(--text2);
+    font-size: 15px;
+    max-width: 540px;
+    margin: 0 auto;
+    line-height: 1.6;
+  }
+
+  /* ── NAV PILLS ── */
+  .screen-nav {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 48px;
+  }
+  .screen-nav button {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    padding: 8px 18px;
+    border-radius: 50px;
+    font-size: 13px;
+    font-family: 'Sora', sans-serif;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .screen-nav button.active,
+  .screen-nav button:hover {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  /* ── PHONE SHELL ── */
+  .phone-wrap {
+    display: flex;
+    justify-content: center;
+    gap: 40px;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 1400px;
+  }
+
+  .phone {
+    width: 340px;
+    flex-shrink: 0;
+    background: #0a0b10;
+    border-radius: 44px;
+    border: 2px solid rgba(255,255,255,0.1);
+    box-shadow: var(--shadow), var(--glow), inset 0 1px 0 rgba(255,255,255,0.06);
+    overflow: hidden;
+    position: relative;
+  }
+  .phone.wide { width: 380px; }
+
+  .phone-notch {
+    height: 36px;
+    background: #0a0b10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 10;
+  }
+  .notch-pill {
+    width: 100px;
+    height: 26px;
+    background: #000;
+    border-radius: 0 0 18px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .notch-dot { width: 8px; height: 8px; background: #1a1a1a; border-radius: 50%; }
+  .notch-cam { width: 10px; height: 10px; background: #151515; border-radius: 50%; border: 1.5px solid #222; }
+
+  .phone-screen {
+    min-height: 680px;
+    overflow: hidden;
+    position: relative;
+  }
+  .phone-bar {
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    font-size: 11px;
+    color: var(--text2);
+    font-family: 'Sora', sans-serif;
+    font-weight: 600;
+  }
+  .phone-bar .icons { display: flex; gap: 5px; align-items: center; }
+  .phone-bar .icons span { font-size: 12px; }
+
+  /* ── STATUS BAR INDICATOR ── */
+  .screen-label {
+    text-align: center;
+    font-family: 'Sora', sans-serif;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+
+  /* ── SECTION DIVIDER ── */
+  .section-group {
+    margin-bottom: 64px;
+  }
+  .section-title {
+    font-family: 'Sora', sans-serif;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text3);
+    text-align: center;
+    margin-bottom: 28px;
+  }
+
+  /* ─────────────────────────────────────────
+     SCREEN STYLES
+  ───────────────────────────────────────── */
+
+  /* SPLASH */
+  .s-splash {
+    background: radial-gradient(ellipse at 50% 30%, rgba(124,111,247,0.18) 0%, transparent 70%),
+                linear-gradient(180deg, #0d0f18 0%, #0a0b10 100%);
+    min-height: 720px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 28px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .s-splash::before {
+    content: '';
+    position: absolute;
+    width: 300px; height: 300px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(124,111,247,0.12), transparent 70%);
+    top: 50%; left: 50%;
+    transform: translate(-50%,-60%);
+    animation: pulse 3s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:0.6;transform:translate(-50%,-60%) scale(1)} 50%{opacity:1;transform:translate(-50%,-60%) scale(1.08)} }
+
+  .splash-logo {
+    width: 80px; height: 80px;
+    border-radius: 24px;
+    background: linear-gradient(135deg, #7c6ff7, #e879a0);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 36px;
+    margin-bottom: 24px;
+    box-shadow: 0 12px 40px rgba(124,111,247,0.35);
+    position: relative; z-index: 1;
+  }
+  .splash-name {
+    font-size: 30px; font-weight: 700; letter-spacing: -0.5px;
+    color: #eef0f8; position: relative; z-index: 1;
+    margin-bottom: 8px;
+  }
+  .splash-tag {
+    font-size: 13px; color: var(--text2); line-height: 1.5;
+    position: relative; z-index: 1; margin-bottom: 48px;
+  }
+  .splash-btn {
+    background: linear-gradient(135deg, #7c6ff7, #e879a0);
+    color: #fff; border: none; border-radius: 50px;
+    padding: 15px 40px; font-size: 15px; font-weight: 600;
+    font-family: 'Sora', sans-serif; cursor: pointer;
+    position: relative; z-index: 1;
+    box-shadow: 0 8px 24px rgba(124,111,247,0.35);
+    width: 100%; max-width: 240px;
+    letter-spacing: 0.3px;
+  }
+  .splash-sub { font-size: 12px; color: var(--text3); margin-top: 14px; position: relative; z-index:1; }
+
+  /* ONBOARDING */
+  .s-onboard {
+    min-height: 720px;
+    display: flex; flex-direction: column;
+    padding: 20px 24px 36px;
+    position: relative;
+    overflow: hidden;
+  }
+  .onboard-skip {
+    align-self: flex-end;
+    font-size: 13px; color: var(--text3); cursor: pointer;
+  }
+  .onboard-hero {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center; padding: 20px 0;
+  }
+  .onboard-icon-big {
+    width: 110px; height: 110px; border-radius: 32px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 50px; margin-bottom: 28px;
+    position: relative;
+  }
+  .onboard-icon-big.v1 { background: linear-gradient(135deg, rgba(124,111,247,0.25), rgba(232,121,160,0.15)); border: 1.5px solid rgba(124,111,247,0.3); }
+  .onboard-icon-big.v2 { background: linear-gradient(135deg, rgba(56,217,180,0.2), rgba(124,111,247,0.15)); border: 1.5px solid rgba(56,217,180,0.3); }
+  .onboard-icon-big.v3 { background: linear-gradient(135deg, rgba(245,166,35,0.2), rgba(232,121,160,0.15)); border: 1.5px solid rgba(245,166,35,0.3); }
+  .onboard-h { font-size: 22px; font-weight: 700; margin-bottom: 12px; line-height: 1.25; }
+  .onboard-p { font-size: 14px; color: var(--text2); line-height: 1.6; }
+  .onboard-dots { display: flex; gap: 6px; justify-content: center; margin: 20px 0; }
+  .onboard-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--surface3); }
+  .onboard-dots span.a { background: var(--accent); width: 20px; border-radius: 10px; }
+  .onboard-next {
+    background: var(--accent); color: #fff; border: none;
+    border-radius: 16px; padding: 15px; font-size: 15px;
+    font-family: 'Sora', sans-serif; font-weight: 600;
+    cursor: pointer; width: 100%;
+  }
+
+  /* AUTH */
+  .s-auth {
+    min-height: 720px;
+    padding: 20px 24px 36px;
+    display: flex; flex-direction: column;
+  }
+  .auth-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 32px; }
+  .auth-logo-icon {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, #7c6ff7, #e879a0);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .auth-logo-text { font-size: 18px; font-weight: 700; }
+  .auth-h { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .auth-sub { font-size: 13px; color: var(--text2); margin-bottom: 28px; }
+  .auth-tabs { display: flex; background: var(--surface2); border-radius: 12px; padding: 4px; margin-bottom: 24px; }
+  .auth-tab {
+    flex: 1; text-align: center; padding: 9px;
+    border-radius: 9px; font-size: 13px; font-weight: 600;
+    font-family: 'Sora', sans-serif; cursor: pointer; color: var(--text2);
+  }
+  .auth-tab.a { background: var(--surface3); color: var(--text); }
+  .input-group { margin-bottom: 14px; }
+  .input-label { font-size: 12px; color: var(--text2); margin-bottom: 6px; letter-spacing: 0.5px; font-family: 'Sora', sans-serif; }
+  .input-field {
+    width: 100%; background: var(--surface2);
+    border: 1.5px solid var(--border);
+    border-radius: 12px; padding: 13px 16px;
+    color: var(--text); font-size: 14px; font-family: 'DM Sans', sans-serif;
+  }
+  .input-field.focused { border-color: rgba(124,111,247,0.5); }
+  .auth-btn {
+    width: 100%; background: linear-gradient(135deg, #7c6ff7, #e879a0);
+    color: #fff; border: none; border-radius: 14px;
+    padding: 15px; font-size: 15px; font-weight: 600;
+    font-family: 'Sora', sans-serif; cursor: pointer;
+    margin-top: 8px; letter-spacing: 0.3px;
+    box-shadow: 0 8px 24px rgba(124,111,247,0.3);
+  }
+  .auth-divider {
+    display: flex; align-items: center; gap: 10px;
+    margin: 18px 0; color: var(--text3); font-size: 12px;
+  }
+  .auth-divider::before, .auth-divider::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+  .social-btn {
+    width: 100%; background: var(--surface2); border: 1.5px solid var(--border);
+    border-radius: 14px; padding: 13px; color: var(--text);
+    font-size: 14px; font-family: 'Sora', sans-serif; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+
+  /* HOME DASHBOARD */
+  .s-home {
+    min-height: 720px;
+    padding-bottom: 80px;
+    background: var(--bg);
+    position: relative;
+    overflow: hidden;
+  }
+  .home-top-blur {
+    position: absolute; top: -60px; left: 50%; transform: translateX(-50%);
+    width: 260px; height: 160px;
+    background: radial-gradient(ellipse, rgba(124,111,247,0.2), transparent 70%);
+    pointer-events: none;
+  }
+  .home-header {
+    display: flex; align-items: center;
+    justify-content: space-between;
+    padding: 0 20px 16px;
+  }
+  .home-greet { font-size: 12px; color: var(--text2); }
+  .home-name { font-size: 18px; font-weight: 700; margin-top: 2px; }
+  .notif-btn {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--surface2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; cursor: pointer; position: relative;
+  }
+  .notif-badge {
+    position: absolute; top: -2px; right: -2px;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent2); border: 2px solid var(--bg);
+  }
+
+  /* MOOD CARD */
+  .mood-card {
+    margin: 0 20px 20px;
+    background: linear-gradient(135deg, #1a1d2e, #1e1626);
+    border: 1px solid rgba(124,111,247,0.2);
+    border-radius: 22px;
+    padding: 20px;
+    position: relative; overflow: hidden;
+  }
+  .mood-card::before {
+    content: '';
+    position: absolute; right: -20px; top: -20px;
+    width: 120px; height: 120px;
+    background: radial-gradient(circle, rgba(124,111,247,0.15), transparent 70%);
+    border-radius: 50%;
+  }
+  .mood-card-label { font-size: 11px; color: var(--text3); letter-spacing: 1px; text-transform: uppercase; font-family: 'Sora', sans-serif; margin-bottom: 12px; }
+  .mood-display { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+  .mood-emoji-big { font-size: 44px; }
+  .mood-info-label { font-size: 20px; font-weight: 700; }
+  .mood-info-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .mood-bar-row { display: flex; gap: 6px; }
+  .mood-bar { flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,0.06); overflow: hidden; }
+  .mood-bar-fill { height: 100%; border-radius: 4px; }
+  .mood-check-btn {
+    margin-top: 16px;
+    background: rgba(124,111,247,0.15);
+    border: 1px solid rgba(124,111,247,0.25);
+    border-radius: 12px; padding: 11px 16px;
+    color: var(--accent); font-size: 13px;
+    font-family: 'Sora', sans-serif; font-weight: 600;
+    cursor: pointer; width: 100%; text-align: center;
+  }
+
+  /* QUICK ACTIONS */
+  .section-label {
+    font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--text3); font-family: 'Sora', sans-serif;
+    padding: 0 20px; margin-bottom: 12px;
+  }
+  .quick-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; padding: 0 20px; margin-bottom: 20px;
+  }
+  .quick-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px; padding: 16px;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .quick-card:hover { border-color: rgba(124,111,247,0.3); }
+  .quick-icon { font-size: 26px; margin-bottom: 10px; }
+  .quick-name { font-size: 13px; font-weight: 600; font-family: 'Sora', sans-serif; margin-bottom: 3px; }
+  .quick-desc { font-size: 11px; color: var(--text3); line-height: 1.4; }
+
+  /* INSIGHTS STRIP */
+  .insights-strip {
+    display: flex; gap: 10px; padding: 0 20px;
+    overflow-x: auto; padding-bottom: 4px; margin-bottom: 20px;
+  }
+  .insights-strip::-webkit-scrollbar { display: none; }
+  .insight-chip {
+    flex-shrink: 0;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px 14px;
+    display: flex; align-items: center; gap: 8px;
+    cursor: pointer; min-width: 130px;
+  }
+  .insight-chip-icon { font-size: 18px; }
+  .insight-chip-text { font-size: 12px; font-family: 'Sora', sans-serif; font-weight: 600; }
+  .insight-chip-sub { font-size: 10px; color: var(--text3); margin-top: 2px; }
+
+  /* WEEKLY CHART */
+  .weekly-card {
+    margin: 0 20px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px; padding: 18px;
+  }
+  .weekly-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .weekly-title { font-size: 14px; font-weight: 600; font-family: 'Sora', sans-serif; }
+  .weekly-link { font-size: 12px; color: var(--accent); }
+  .chart-bars { display: flex; align-items: flex-end; gap: 8px; height: 60px; }
+  .chart-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .chart-bar { width: 100%; border-radius: 4px 4px 0 0; }
+  .chart-day { font-size: 10px; color: var(--text3); font-family: 'Sora', sans-serif; }
+
+  /* BOTTOM NAV */
+  .bottom-nav {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: rgba(13,15,20,0.95);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border);
+    display: flex; padding: 10px 8px 16px;
+    z-index: 100;
+  }
+  .nav-item {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; gap: 4px; cursor: pointer; padding: 4px 0;
+  }
+  .nav-icon { font-size: 20px; }
+  .nav-label { font-size: 10px; font-family: 'Sora', sans-serif; color: var(--text3); }
+  .nav-item.active .nav-icon { filter: none; }
+  .nav-item.active .nav-label { color: var(--accent); }
+  .nav-center-btn {
+    width: 48px; height: 48px; border-radius: 50%;
+    background: linear-gradient(135deg, #7c6ff7, #e879a0);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; margin-top: -12px;
+    box-shadow: 0 6px 20px rgba(124,111,247,0.4);
+  }
+
+  /* EMOTION CHECK-IN */
+  .s-checkin {
+    min-height: 720px;
+    padding: 0 20px 90px;
+    overflow-y: auto;
+  }
+  .screen-topbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 0 0 20px;
+  }
+  .back-btn {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: var(--surface2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; cursor: pointer;
+  }
+  .topbar-title { font-size: 16px; font-weight: 600; font-family: 'Sora', sans-serif; }
+
+  .checkin-step-label {
+    font-size: 11px; color: var(--accent); font-family: 'Sora', sans-serif;
+    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px;
+  }
+  .checkin-q { font-size: 20px; font-weight: 700; line-height: 1.3; margin-bottom: 6px; }
+  .checkin-sub { font-size: 13px; color: var(--text2); margin-bottom: 24px; line-height: 1.5; }
+
+  .mood-picker {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 8px; margin-bottom: 24px;
+  }
+  .mood-pick-item {
+    background: var(--surface2); border: 1.5px solid var(--border);
+    border-radius: 16px; padding: 12px 8px;
+    text-align: center; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .mood-pick-item.selected { border-color: var(--accent); background: rgba(124,111,247,0.1); }
+  .mood-pick-emoji { font-size: 26px; margin-bottom: 4px; }
+  .mood-pick-name { font-size: 10px; color: var(--text2); font-family: 'Sora', sans-serif; font-weight: 600; }
+
+  .intensity-label { font-size: 13px; color: var(--text2); margin-bottom: 10px; }
+  .intensity-track {
+    background: var(--surface2); border-radius: 50px;
+    height: 6px; position: relative; margin-bottom: 8px;
+  }
+  .intensity-fill {
+    height: 100%; border-radius: 50px;
+    background: linear-gradient(90deg, var(--accent3), var(--accent));
+    width: 65%;
+  }
+  .intensity-thumb {
+    position: absolute; top: 50%; right: 35%;
+    transform: translateY(-50%);
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .intensity-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text3); }
+
+  .checkin-textarea {
+    width: 100%; background: var(--surface2); border: 1.5px solid var(--border);
+    border-radius: 16px; padding: 14px; color: var(--text); font-size: 14px;
+    font-family: 'DM Sans', sans-serif; resize: none; height: 90px; margin-bottom: 16px;
+  }
+  .checkin-textarea.glow { border-color: rgba(124,111,247,0.4); }
+
+  .modality-row { display: flex; gap: 8px; margin-bottom: 24px; }
+  .modality-btn {
+    flex: 1; background: var(--surface2); border: 1.5px solid var(--border);
+    border-radius: 14px; padding: 12px 8px;
+    text-align: center; cursor: pointer;
+  }
+  .modality-btn.active { border-color: var(--accent); background: rgba(124,111,247,0.1); }
+  .modality-icon { font-size: 20px; margin-bottom: 4px; }
+  .modality-name { font-size: 11px; color: var(--text2); font-family: 'Sora', sans-serif; }
+
+  .xai-box {
+    background: linear-gradient(135deg, rgba(56,217,180,0.06), rgba(124,111,247,0.06));
+    border: 1px solid rgba(56,217,180,0.2);
+    border-radius: 16px; padding: 14px; margin-bottom: 16px;
+  }
+  .xai-title { font-size: 12px; color: var(--accent3); font-family: 'Sora', sans-serif; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .xai-text { font-size: 13px; color: var(--text2); line-height: 1.55; }
+  .xai-highlight { color: var(--accent); background: rgba(124,111,247,0.12); border-radius: 4px; padding: 0 3px; }
+
+  .primary-btn {
+    width: 100%; background: linear-gradient(135deg, #7c6ff7, #e879a0);
+    color: #fff; border: none; border-radius: 16px;
+    padding: 15px; font-size: 15px; font-weight: 600;
+    font-family: 'Sora', sans-serif; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(124,111,247,0.3);
+    letter-spacing: 0.3px;
+  }
+
+  /* INSIGHTS / ANALYTICS */
+  .s-insights {
+    min-height: 720px;
+    padding: 0 20px 90px;
+    overflow-y: auto;
+  }
+  .insight-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 20px;
+  }
+  .insight-h { font-size: 20px; font-weight: 700; }
+  .filter-chip {
+    font-size: 12px; color: var(--text2);
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 50px; padding: 5px 12px; cursor: pointer;
+    font-family: 'Sora', sans-serif;
+  }
+
+  .trend-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 18px; margin-bottom: 14px;
+  }
+  .trend-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+  .trend-card-title { font-size: 14px; font-weight: 600; font-family: 'Sora', sans-serif; }
+  .trend-card-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .trend-badge { font-size: 11px; padding: 4px 10px; border-radius: 50px; font-family: 'Sora', sans-serif; font-weight: 600; }
+  .trend-badge.up { background: rgba(56,217,180,0.15); color: var(--accent3); }
+  .trend-badge.down { background: rgba(240,92,110,0.15); color: var(--danger); }
+  .trend-badge.neutral { background: rgba(124,111,247,0.15); color: var(--accent); }
+
+  .mini-line { display: flex; align-items: flex-end; gap: 4px; height: 40px; }
+  .mini-line-bar { flex: 1; border-radius: 2px 2px 0 0; min-height: 4px; }
+
+  .emotion-breakdown { display: flex; gap: 6px; flex-wrap: wrap; }
+  .emotion-tag {
+    display: flex; align-items: center; gap: 5px;
+    background: var(--surface2); border-radius: 50px;
+    padding: 5px 10px; font-size: 12px;
+    font-family: 'Sora', sans-serif;
+  }
+  .emotion-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .trigger-list { display: flex; flex-direction: column; gap: 8px; }
+  .trigger-item {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface2); border-radius: 12px; padding: 12px 14px;
+  }
+  .trigger-icon { font-size: 18px; }
+  .trigger-info { flex: 1; }
+  .trigger-name { font-size: 13px; font-weight: 600; }
+  .trigger-count { font-size: 11px; color: var(--text3); }
+  .trigger-bar-wrap { width: 60px; }
+  .trigger-bar-bg { background: var(--surface3); border-radius: 4px; height: 4px; }
+  .trigger-bar-fill { height: 100%; border-radius: 4px; background: var(--accent); }
+
+  /* CBT / INTERVENTIONS */
+  .s-cbt {
+    min-height: 720px;
+    padding: 0 20px 90px;
+  }
+  .cbt-hero {
+    background: linear-gradient(135deg, rgba(56,217,180,0.1), rgba(124,111,247,0.08));
+    border: 1px solid rgba(56,217,180,0.2);
+    border-radius: 22px; padding: 20px; margin-bottom: 20px;
+  }
+  .cbt-hero-label { font-size: 11px; color: var(--accent3); font-family: 'Sora', sans-serif; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+  .cbt-hero-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .cbt-hero-sub { font-size: 13px; color: var(--text2); line-height: 1.55; margin-bottom: 16px; }
+  .cbt-start-btn {
+    background: var(--accent3); color: #0d1a15; border: none;
+    border-radius: 12px; padding: 11px 20px;
+    font-size: 13px; font-weight: 700; font-family: 'Sora', sans-serif;
+    cursor: pointer;
+  }
+
+  .exercise-list { display: flex; flex-direction: column; gap: 10px; }
+  .exercise-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 18px; padding: 16px;
+    display: flex; align-items: center; gap: 14px; cursor: pointer;
+  }
+  .exercise-icon-wrap {
+    width: 48px; height: 48px; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; flex-shrink: 0;
+  }
+  .exercise-icon-wrap.teal { background: rgba(56,217,180,0.12); border: 1px solid rgba(56,217,180,0.2); }
+  .exercise-icon-wrap.purple { background: rgba(124,111,247,0.12); border: 1px solid rgba(124,111,247,0.2); }
+  .exercise-icon-wrap.orange { background: rgba(245,166,35,0.12); border: 1px solid rgba(245,166,35,0.2); }
+  .exercise-icon-wrap.pink { background: rgba(232,121,160,0.12); border: 1px solid rgba(232,121,160,0.2); }
+  .exercise-info { flex: 1; }
+  .exercise-name { font-size: 14px; font-weight: 600; font-family: 'Sora', sans-serif; margin-bottom: 3px; }
+  .exercise-desc { font-size: 12px; color: var(--text3); }
+  .exercise-duration {
+    font-size: 11px; color: var(--accent); font-family: 'Sora', sans-serif;
+    background: rgba(124,111,247,0.1); border-radius: 50px; padding: 3px 8px;
+  }
+
+  /* CRISIS / ALERT */
+  .s-crisis {
+    min-height: 720px;
+    padding: 0 20px 90px;
+    background: linear-gradient(180deg, rgba(240,92,110,0.05) 0%, var(--bg) 40%);
+  }
+  .crisis-alert-banner {
+    background: linear-gradient(135deg, rgba(240,92,110,0.12), rgba(240,92,110,0.06));
+    border: 1px solid rgba(240,92,110,0.3);
+    border-radius: 20px; padding: 18px; margin-bottom: 20px;
+    text-align: center;
+  }
+  .crisis-icon { font-size: 36px; margin-bottom: 10px; }
+  .crisis-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; color: #f78; }
+  .crisis-sub { font-size: 13px; color: var(--text2); line-height: 1.55; margin-bottom: 16px; }
+  .crisis-btn-primary {
+    background: var(--danger); color: #fff; border: none;
+    border-radius: 14px; padding: 14px; width: 100%; font-size: 14px;
+    font-weight: 700; font-family: 'Sora', sans-serif; cursor: pointer;
+    margin-bottom: 8px;
+    box-shadow: 0 6px 20px rgba(240,92,110,0.35);
+  }
+  .crisis-btn-sec {
+    background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px; width: 100%; font-size: 14px;
+    font-family: 'Sora', sans-serif; cursor: pointer;
+    margin-bottom: 8px;
+  }
+  .resource-list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  .resource-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 14px 16px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .resource-icon-w {
+    width: 40px; height: 40px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center; font-size: 20px;
+    flex-shrink: 0;
+  }
+  .resource-name { font-size: 13px; font-weight: 600; font-family: 'Sora', sans-serif; }
+  .resource-sub { font-size: 11px; color: var(--text3); }
+
+  /* PROFILE */
+  .s-profile {
+    min-height: 720px;
+    padding: 0 20px 90px;
+  }
+  .profile-hero {
+    text-align: center; padding: 10px 0 24px;
+  }
+  .profile-avatar {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: linear-gradient(135deg, #7c6ff7, #e879a0);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; margin: 0 auto 12px;
+    box-shadow: 0 6px 20px rgba(124,111,247,0.35);
+  }
+  .profile-name { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .profile-sub { font-size: 13px; color: var(--text2); }
+  .profile-stats { display: flex; gap: 10px; margin-bottom: 24px; }
+  .stat-card {
+    flex: 1; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 14px; text-align: center;
+  }
+  .stat-val { font-size: 22px; font-weight: 700; font-family: 'Sora', sans-serif; color: var(--accent); }
+  .stat-label { font-size: 11px; color: var(--text3); margin-top: 3px; }
+
+  .settings-list { display: flex; flex-direction: column; gap: 2px; }
+  .settings-item {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--surface); border-radius: 14px; padding: 14px 16px;
+    cursor: pointer; margin-bottom: 4px;
+  }
+  .settings-icon { font-size: 18px; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+  .settings-icon.v1 { background: rgba(124,111,247,0.12); }
+  .settings-icon.v2 { background: rgba(56,217,180,0.12); }
+  .settings-icon.v3 { background: rgba(245,166,35,0.12); }
+  .settings-icon.v4 { background: rgba(232,121,160,0.12); }
+  .settings-icon.v5 { background: rgba(240,92,110,0.1); }
+  .settings-info { flex: 1; }
+  .settings-name { font-size: 14px; font-weight: 500; }
+  .settings-sub { font-size: 11px; color: var(--text3); margin-top: 1px; }
+  .settings-arrow { color: var(--text3); font-size: 14px; }
+  .toggle {
+    width: 38px; height: 22px; border-radius: 11px;
+    background: var(--accent); position: relative;
+    flex-shrink: 0;
+  }
+  .toggle::after {
+    content: ''; position: absolute; width: 16px; height: 16px;
+    border-radius: 50%; background: #fff;
+    top: 3px; right: 3px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .toggle.off { background: var(--surface3); }
+  .toggle.off::after { right: auto; left: 3px; }
+
+  /* VOICE ANALYSIS */
+  .s-voice {
+    min-height: 720px;
+    padding: 0 20px 90px;
+    background: radial-gradient(ellipse at 50% 20%, rgba(124,111,247,0.1), transparent 60%);
+  }
+  .voice-visualizer {
+    display: flex; align-items: center; justify-content: center;
+    gap: 3px; height: 70px; margin: 20px 0;
+  }
+  .voice-bar {
+    width: 4px; border-radius: 2px;
+    background: linear-gradient(180deg, var(--accent), var(--accent2));
+    animation: waveAnim 1.2s ease-in-out infinite;
+  }
+  @keyframes waveAnim {
+    0%,100%{transform:scaleY(0.3)} 50%{transform:scaleY(1)}
+  }
+  .voice-rec-btn {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: linear-gradient(135deg, #7c6ff7, #e879a0);
+    border: none; font-size: 28px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 20px;
+    box-shadow: 0 0 0 12px rgba(124,111,247,0.1), 0 8px 24px rgba(124,111,247,0.4);
+  }
+  .voice-result-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 18px; margin-bottom: 14px;
+  }
+  .voice-result-title { font-size: 13px; color: var(--text2); margin-bottom: 12px; font-family: 'Sora', sans-serif; }
+  .voice-param-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .voice-param-name { font-size: 13px; font-weight: 500; }
+  .voice-param-bar { flex: 1; margin: 0 10px; height: 4px; background: var(--surface3); border-radius: 4px; overflow: hidden; }
+  .voice-param-fill { height: 100%; border-radius: 4px; }
+  .voice-param-val { font-size: 12px; color: var(--text2); font-family: 'Sora', sans-serif; width: 30px; text-align: right; }
+
+  /* ── FACE ANALYSIS ── */
+  .s-face {
+    min-height: 720px;
+    padding: 0 20px 90px;
+  }
+  .face-cam-preview {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 20px; height: 200px; margin-bottom: 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+  }
+  .face-cam-overlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(180deg, transparent 60%, rgba(0,0,0,0.7));
+  }
+  .face-detection-box {
+    width: 100px; height: 110px; border: 2px solid var(--accent3);
+    border-radius: 16px; position: relative;
+  }
+  .face-corner {
+    position: absolute; width: 14px; height: 14px;
+    border-color: var(--accent3); border-style: solid; border-width: 0;
+  }
+  .face-corner.tl { top: -2px; left: -2px; border-top-width: 2px; border-left-width: 2px; border-radius: 3px 0 0 0; }
+  .face-corner.tr { top: -2px; right: -2px; border-top-width: 2px; border-right-width: 2px; border-radius: 0 3px 0 0; }
+  .face-corner.bl { bottom: -2px; left: -2px; border-bottom-width: 2px; border-left-width: 2px; border-radius: 0 0 0 3px; }
+  .face-corner.br { bottom: -2px; right: -2px; border-bottom-width: 2px; border-right-width: 2px; border-radius: 0 0 3px 0; }
+  .face-cam-label {
+    position: absolute; bottom: 10px;
+    font-size: 11px; color: rgba(255,255,255,0.7); font-family: 'Sora', sans-serif;
+    background: rgba(0,0,0,0.4); padding: 3px 8px; border-radius: 50px;
+  }
+  .cam-emoji { font-size: 56px; }
+
+  .face-emotions-grid {
+    display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 14px;
+  }
+  .face-emo-item {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 10px 6px; text-align: center;
+  }
+  .face-emo-item.top { border-color: rgba(56,217,180,0.4); background: rgba(56,217,180,0.06); }
+  .face-emo-emoji { font-size: 20px; margin-bottom: 4px; }
+  .face-emo-name { font-size: 10px; color: var(--text2); font-family: 'Sora', sans-serif; }
+  .face-emo-pct { font-size: 13px; font-weight: 700; font-family: 'Sora', sans-serif; margin-top: 2px; }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 720px) {
+    .phone-wrap { gap: 24px; }
+    .phone { width: 300px; }
+    .phone.wide { width: 320px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <div class="badge">UI Prototype — EmoTrack</div>
+  <h1>Complete App UI Design</h1>
+  <p>A multimodal emotional wellness platform — all screens from onboarding to advanced analytics, demonstrating every core feature of the system.</p>
+</div>
+
+<!-- ══════════ SECTION 1: ONBOARDING FLOW ══════════ -->
+<div class="section-group">
+  <div class="section-title">① Onboarding Flow</div>
+  <div class="phone-wrap">
+
+    <!-- SPLASH SCREEN -->
+    <div>
+      <div class="screen-label">Splash</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-splash">
+            <div class="splash-logo">🧠</div>
+            <div class="splash-name">EmoTrack</div>
+            <div class="splash-tag">Your AI emotional wellness companion.<br>Understand yourself, one moment at a time.</div>
+            <button class="splash-btn">Get Started</button>
+            <div class="splash-sub">Already have an account? Sign in</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONBOARD 1 -->
+    <div>
+      <div class="screen-label">Onboarding — Step 1/3</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-onboard" style="background: var(--bg);">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>●●●</span><span>📶</span><span>🔋</span></div></div>
+            <div class="onboard-skip">Skip</div>
+            <div class="onboard-hero">
+              <div class="onboard-icon-big v1"><span>🎭</span></div>
+              <div class="onboard-h">Understand Your Emotions</div>
+              <div class="onboard-p">EmoTrack reads your text, voice, and facial expressions to help you understand what you're truly feeling — clearly and transparently.</div>
+            </div>
+            <div class="onboard-dots">
+              <span class="a"></span><span></span><span></span>
+            </div>
+            <button class="onboard-next">Continue →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONBOARD 2 -->
+    <div>
+      <div class="screen-label">Onboarding — Step 2/3</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-onboard" style="background: var(--bg);">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>●●●</span><span>📶</span><span>🔋</span></div></div>
+            <div class="onboard-skip">Skip</div>
+            <div class="onboard-hero">
+              <div class="onboard-icon-big v2"><span>📊</span></div>
+              <div class="onboard-h">Track Patterns Over Time</div>
+              <div class="onboard-p">Predictive analytics detect early warning signs of emotional burnout or improvement — before you even notice them yourself.</div>
+            </div>
+            <div class="onboard-dots">
+              <span></span><span class="a"></span><span></span>
+            </div>
+            <button class="onboard-next">Continue →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONBOARD 3: PRIVACY -->
+    <div>
+      <div class="screen-label">Onboarding — Privacy & Consent</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-onboard" style="background: var(--bg);">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>●●●</span><span>📶</span><span>🔋</span></div></div>
+            <div class="onboard-skip"></div>
+            <div class="onboard-hero">
+              <div class="onboard-icon-big v3"><span>🔒</span></div>
+              <div class="onboard-h">Your Privacy is Sacred</div>
+              <div class="onboard-p">All emotional data is encrypted on-device. We never diagnose or share your data. EmoTrack is a wellness companion — not a medical tool.</div>
+              <div style="margin-top:20px;text-align:left;width:100%;">
+                <div style="background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:8px;display:flex;align-items:center;gap:10px;">
+                  <span>✅</span><span style="font-size:13px;color:var(--text2);">Face & voice data processed on-device</span>
+                </div>
+                <div style="background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:8px;display:flex;align-items:center;gap:10px;">
+                  <span>✅</span><span style="font-size:13px;color:var(--text2);">You control all data sharing settings</span>
+                </div>
+                <div style="background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;align-items:center;gap:10px;">
+                  <span>✅</span><span style="font-size:13px;color:var(--text2);">No clinical diagnosis — supportive only</span>
+                </div>
+              </div>
+            </div>
+            <div class="onboard-dots">
+              <span></span><span></span><span class="a"></span>
+            </div>
+            <button class="onboard-next">I Agree & Continue</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONBOARD 4: PERSONALISATION PREFERENCES -->
+    <div>
+      <div class="screen-label">Onboarding — Step 4/4 · Preferences</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-onboard" style="background:var(--bg);padding-bottom:32px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>●●●</span><span>📶</span><span>🔋</span></div></div>
+            <div class="onboard-skip"></div>
+            <div style="padding:0 0 16px;">
+              <div style="font-size:11px;color:var(--accent);font-family:'Sora',sans-serif;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">Step 4 of 4 · Personalise</div>
+              <div style="font-size:22px;font-weight:700;line-height:1.25;margin-bottom:6px;">Set your preferences</div>
+              <div style="font-size:13px;color:var(--text2);line-height:1.55;">Customise how EmoTrack supports you. You can always change these in Settings.</div>
+            </div>
+
+            <!-- INTERACTION MODE -->
+            <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:8px;">Preferred Check-In Mode</div>
+            <div style="display:flex;gap:8px;margin-bottom:18px;">
+              <div style="flex:1;background:rgba(124,111,247,0.1);border:1.5px solid var(--accent);border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+                <div style="font-size:20px;margin-bottom:4px;">⌨️</div>
+                <div style="font-size:11px;font-family:'Sora',sans-serif;font-weight:600;color:var(--text);">Text</div>
+              </div>
+              <div style="flex:1;background:var(--surface2);border:1.5px solid var(--border);border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+                <div style="font-size:20px;margin-bottom:4px;">🎤</div>
+                <div style="font-size:11px;font-family:'Sora',sans-serif;font-weight:600;color:var(--text2);">Voice</div>
+              </div>
+              <div style="flex:1;background:var(--surface2);border:1.5px solid var(--border);border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+                <div style="font-size:20px;margin-bottom:4px;">📷</div>
+                <div style="font-size:11px;font-family:'Sora',sans-serif;font-weight:600;color:var(--text2);">Camera</div>
+              </div>
+              <div style="flex:1;background:var(--surface2);border:1.5px solid var(--border);border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+                <div style="font-size:20px;margin-bottom:4px;">🔀</div>
+                <div style="font-size:11px;font-family:'Sora',sans-serif;font-weight:600;color:var(--text2);">All</div>
+              </div>
+            </div>
+
+            <!-- REFLECTION FREQUENCY -->
+            <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:8px;">Reflection Frequency</div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:18px;">
+              <div style="background:rgba(56,217,180,0.08);border:1.5px solid rgba(56,217,180,0.35);border-radius:13px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+                <div>
+                  <div style="font-size:13px;font-weight:600;font-family:'Sora',sans-serif;">Once daily</div>
+                  <div style="font-size:11px;color:var(--text3);margin-top:2px;">Morning check-in reminder</div>
+                </div>
+                <div style="width:18px;height:18px;border-radius:50%;background:var(--accent3);display:flex;align-items:center;justify-content:center;font-size:10px;">✓</div>
+              </div>
+              <div style="background:var(--surface2);border:1.5px solid var(--border);border-radius:13px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+                <div>
+                  <div style="font-size:13px;font-weight:600;font-family:'Sora',sans-serif;">Twice daily</div>
+                  <div style="font-size:11px;color:var(--text3);margin-top:2px;">Morning & evening</div>
+                </div>
+                <div style="width:18px;height:18px;border-radius:50%;border:1.5px solid var(--border);"></div>
+              </div>
+              <div style="background:var(--surface2);border:1.5px solid var(--border);border-radius:13px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+                <div>
+                  <div style="font-size:13px;font-weight:600;font-family:'Sora',sans-serif;">On demand only</div>
+                  <div style="font-size:11px;color:var(--text3);margin-top:2px;">No reminders, I'll open it myself</div>
+                </div>
+                <div style="width:18px;height:18px;border-radius:50%;border:1.5px solid var(--border);"></div>
+              </div>
+            </div>
+
+            <!-- DATA SHARING -->
+            <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:8px;">Data Sharing Controls</div>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:20px;">
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:11px 14px;display:flex;align-items:center;gap:10px;">
+                <div style="flex:1;">
+                  <div style="font-size:13px;font-weight:500;">Share anonymised data for research</div>
+                  <div style="font-size:11px;color:var(--text3);margin-top:1px;">Helps improve EmoTrack's AI models</div>
+                </div>
+                <div class="toggle"></div>
+              </div>
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:11px 14px;display:flex;align-items:center;gap:10px;">
+                <div style="flex:1;">
+                  <div style="font-size:13px;font-weight:500;">Allow professional escalation</div>
+                  <div style="font-size:11px;color:var(--text3);margin-top:1px;">Alert a therapist in high-risk states</div>
+                </div>
+                <div class="toggle"></div>
+              </div>
+            </div>
+
+            <button class="onboard-next" style="background:linear-gradient(135deg,#7c6ff7,#e879a0);">All done — Let's start 🎉</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ SECTION 2: AUTH ══════════ -->
+<div class="section-group">
+  <div class="section-title">② Authentication</div>
+  <div class="phone-wrap">
+
+    <!-- SIGN IN -->
+    <div>
+      <div class="screen-label">Sign In</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-auth" style="background:var(--bg);">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="auth-logo">
+              <div class="auth-logo-icon">🧠</div>
+              <div class="auth-logo-text">EmoTrack</div>
+            </div>
+            <div class="auth-h">Welcome back</div>
+            <div class="auth-sub">Sign in to continue your wellness journey</div>
+            <div class="auth-tabs">
+              <div class="auth-tab a">Sign In</div>
+              <div class="auth-tab">Sign Up</div>
+            </div>
+            <div class="input-group">
+              <div class="input-label">EMAIL</div>
+              <div class="input-field" style="color:var(--text2);">you@example.com</div>
+            </div>
+            <div class="input-group">
+              <div class="input-label">PASSWORD</div>
+              <div class="input-field focused" style="color:var(--text);">••••••••••</div>
+            </div>
+            <div style="text-align:right;font-size:12px;color:var(--accent);margin:-6px 0 16px;">Forgot password?</div>
+            <button class="auth-btn">Sign In</button>
+            <div class="auth-divider">or continue with</div>
+            <button class="social-btn">🌐 Continue with Google</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SIGN UP -->
+    <div>
+      <div class="screen-label">Sign Up</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-auth" style="background:var(--bg);">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="auth-logo">
+              <div class="auth-logo-icon">🧠</div>
+              <div class="auth-logo-text">EmoTrack</div>
+            </div>
+            <div class="auth-h">Create account</div>
+            <div class="auth-sub">Start your emotional wellness journey today</div>
+            <div class="auth-tabs">
+              <div class="auth-tab">Sign In</div>
+              <div class="auth-tab a">Sign Up</div>
+            </div>
+            <div class="input-group">
+              <div class="input-label">FULL NAME</div>
+              <div class="input-field" style="color:var(--text2);">Your name</div>
+            </div>
+            <div class="input-group">
+              <div class="input-label">EMAIL</div>
+              <div class="input-field focused" style="color:var(--text);">you@example.com</div>
+            </div>
+            <div class="input-group">
+              <div class="input-label">PASSWORD</div>
+              <div class="input-field" style="color:var(--text2);">Min. 8 characters</div>
+            </div>
+            <button class="auth-btn">Create Account</button>
+            <div class="auth-divider">or</div>
+            <button class="social-btn">🌐 Sign up with Google</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ SECTION 3: HOME DASHBOARD ══════════ -->
+<div class="section-group">
+  <div class="section-title">③ Home Dashboard</div>
+  <div class="phone-wrap">
+    <div>
+      <div class="screen-label">Dashboard</div>
+      <div class="phone wide">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-home">
+            <div class="home-top-blur"></div>
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="home-header">
+              <div>
+                <div class="home-greet">Good morning ☀️</div>
+                <div class="home-name">Momin</div>
+              </div>
+              <div class="notif-btn">🔔<div class="notif-badge"></div></div>
+            </div>
+
+            <!-- CURRENT MOOD CARD -->
+            <div class="mood-card">
+              <div class="mood-card-label">Current Emotional State</div>
+              <div class="mood-display">
+                <div class="mood-emoji-big">😌</div>
+                <div>
+                  <div class="mood-info-label">Calm</div>
+                  <div class="mood-info-sub">Detected 12 mins ago · Text + Voice</div>
+                </div>
+              </div>
+              <div style="font-size:11px;color:var(--text3);margin-bottom:8px;font-family:'Sora',sans-serif;">EMOTION CONFIDENCE</div>
+              <div class="mood-bar-row">
+                <div>
+                  <div style="font-size:10px;color:var(--text3);margin-bottom:4px;">Calm</div>
+                  <div class="mood-bar" style="width:80px;"><div class="mood-bar-fill" style="width:78%;background:var(--calm);"></div></div>
+                </div>
+                <div>
+                  <div style="font-size:10px;color:var(--text3);margin-bottom:4px;">Happy</div>
+                  <div class="mood-bar" style="width:80px;"><div class="mood-bar-fill" style="width:45%;background:var(--happy);"></div></div>
+                </div>
+                <div>
+                  <div style="font-size:10px;color:var(--text3);margin-bottom:4px;">Anxious</div>
+                  <div class="mood-bar" style="width:80px;"><div class="mood-bar-fill" style="width:18%;background:var(--anxious);"></div></div>
+                </div>
+              </div>
+              <button class="mood-check-btn">+ Start Emotion Check-In</button>
+            </div>
+
+            <!-- QUICK ACTIONS -->
+            <div class="section-label">Quick Actions</div>
+            <div class="quick-grid">
+              <div class="quick-card">
+                <div class="quick-icon">🗣️</div>
+                <div class="quick-name">Voice Check-In</div>
+                <div class="quick-desc">Speak & get instant vocal emotion analysis</div>
+              </div>
+              <div class="quick-card">
+                <div class="quick-icon">📷</div>
+                <div class="quick-name">Face Scan</div>
+                <div class="quick-desc">Facial & body language emotion read</div>
+              </div>
+              <div class="quick-card">
+                <div class="quick-icon">✍️</div>
+                <div class="quick-name">Text Journal</div>
+                <div class="quick-desc">Write, get emotion + XAI highlights</div>
+              </div>
+              <div class="quick-card">
+                <div class="quick-icon">🧘</div>
+                <div class="quick-name">CBT Exercise</div>
+                <div class="quick-desc">Today's personalized intervention</div>
+              </div>
+            </div>
+
+            <!-- INSIGHTS STRIP -->
+            <div class="section-label">Today's Insights</div>
+            <div class="insights-strip">
+              <div class="insight-chip">
+                <div class="insight-chip-icon">📈</div>
+                <div>
+                  <div class="insight-chip-text">Mood +12%</div>
+                  <div class="insight-chip-sub">vs. yesterday</div>
+                </div>
+              </div>
+              <div class="insight-chip">
+                <div class="insight-chip-icon">⚡</div>
+                <div>
+                  <div class="insight-chip-text">3 Triggers</div>
+                  <div class="insight-chip-sub">detected today</div>
+                </div>
+              </div>
+              <div class="insight-chip">
+                <div class="insight-chip-icon">🔥</div>
+                <div>
+                  <div class="insight-chip-text">7-day streak</div>
+                  <div class="insight-chip-sub">check-ins</div>
+                </div>
+              </div>
+              <div class="insight-chip">
+                <div class="insight-chip-icon">🎯</div>
+                <div>
+                  <div class="insight-chip-text">CBT Done</div>
+                  <div class="insight-chip-sub">2 of 3 today</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- WEEKLY CHART -->
+            <div class="weekly-card">
+              <div class="weekly-header">
+                <div class="weekly-title">Weekly Mood Trend</div>
+                <div class="weekly-link">View All →</div>
+              </div>
+              <div class="chart-bars">
+                <div class="chart-bar-wrap">
+                  <div class="chart-bar" style="height:30px;background:rgba(124,111,247,0.4);"></div>
+                  <div class="chart-day">M</div>
+                </div>
+                <div class="chart-bar-wrap">
+                  <div class="chart-bar" style="height:48px;background:rgba(56,217,180,0.5);"></div>
+                  <div class="chart-day">T</div>
+                </div>
+                <div class="chart-bar-wrap">
+                  <div class="chart-bar" style="height:22px;background:rgba(240,92,110,0.45);"></div>
+                  <div class="chart-day">W</div>
+                </div>
+                <div class="chart-bar-wrap">
+                  <div class="chart-bar" style="height:38px;background:rgba(245,166,35,0.5);"></div>
+                  <div class="chart-day">T</div>
+                </div>
+                <div class="chart-bar-wrap">
+                  <div class="chart-bar" style="height:55px;background:rgba(56,217,180,0.6);"></div>
+                  <div class="chart-day">F</div>
+                </div>
+                <div class="chart-bar-wrap">
+                  <div class="chart-bar" style="height:40px;background:rgba(124,111,247,0.5);"></div>
+                  <div class="chart-day">S</div>
+                </div>
+                <div class="chart-bar-wrap">
+                  <div class="chart-bar" style="height:52px;background:linear-gradient(180deg,#7c6ff7,#38d9b4);"></div>
+                  <div class="chart-day" style="color:var(--accent);">S</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- BOTTOM NAV -->
+            <div class="bottom-nav">
+              <div class="nav-item active">
+                <div class="nav-icon">🏠</div>
+                <div class="nav-label" style="color:var(--accent);">Home</div>
+              </div>
+              <div class="nav-item">
+                <div class="nav-icon">📊</div>
+                <div class="nav-label">Insights</div>
+              </div>
+              <div class="nav-item">
+                <div class="nav-center-btn">✨</div>
+              </div>
+              <div class="nav-item">
+                <div class="nav-icon">🧘</div>
+                <div class="nav-label">Wellness</div>
+              </div>
+              <div class="nav-item">
+                <div class="nav-icon">👤</div>
+                <div class="nav-label">Profile</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ SECTION 4: EMOTION CHECK-IN ══════════ -->
+<div class="section-group">
+  <div class="section-title">④ Emotion Check-In (Module 1)</div>
+  <div class="phone-wrap">
+
+    <!-- STEP 1: MOOD SELECT -->
+    <div>
+      <div class="screen-label">Step 1 — Mood Selection</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-checkin" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Emotion Check-In</div>
+            </div>
+            <div style="background:var(--surface2);height:4px;border-radius:4px;margin-bottom:20px;overflow:hidden;">
+              <div style="height:100%;width:33%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:4px;"></div>
+            </div>
+            <div class="checkin-step-label">Step 1 of 3 · Mood Selection</div>
+            <div class="checkin-q">How are you feeling right now?</div>
+            <div class="checkin-sub">Select the emotion that resonates most with your current state.</div>
+            <div class="mood-picker">
+              <div class="mood-pick-item selected">
+                <div class="mood-pick-emoji">😌</div>
+                <div class="mood-pick-name">Calm</div>
+              </div>
+              <div class="mood-pick-item">
+                <div class="mood-pick-emoji">😊</div>
+                <div class="mood-pick-name">Happy</div>
+              </div>
+              <div class="mood-pick-item">
+                <div class="mood-pick-emoji">😔</div>
+                <div class="mood-pick-name">Sad</div>
+              </div>
+              <div class="mood-pick-item">
+                <div class="mood-pick-emoji">😰</div>
+                <div class="mood-pick-name">Anxious</div>
+              </div>
+              <div class="mood-pick-item">
+                <div class="mood-pick-emoji">😠</div>
+                <div class="mood-pick-name">Angry</div>
+              </div>
+              <div class="mood-pick-item">
+                <div class="mood-pick-emoji">😮</div>
+                <div class="mood-pick-name">Surprised</div>
+              </div>
+              <div class="mood-pick-item">
+                <div class="mood-pick-emoji">😱</div>
+                <div class="mood-pick-name">Fearful</div>
+              </div>
+              <div class="mood-pick-item">
+                <div class="mood-pick-emoji">😐</div>
+                <div class="mood-pick-name">Neutral</div>
+              </div>
+            </div>
+            <div class="intensity-label">Intensity Level</div>
+            <div class="intensity-track">
+              <div class="intensity-fill"></div>
+              <div class="intensity-thumb"></div>
+            </div>
+            <div class="intensity-labels"><span>Mild</span><span>Moderate</span><span>Intense</span></div>
+            <div style="margin-top:20px;">
+              <button class="primary-btn">Continue →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 2: TEXT + VOICE -->
+    <div>
+      <div class="screen-label">Step 2 — Text & Voice Input</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-checkin" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Emotion Check-In</div>
+            </div>
+            <div style="background:var(--surface2);height:4px;border-radius:4px;margin-bottom:20px;overflow:hidden;">
+              <div style="height:100%;width:66%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:4px;"></div>
+            </div>
+            <div class="checkin-step-label">Step 2 of 3 · Text & Voice</div>
+            <div class="checkin-q">Tell us what's on your mind</div>
+            <div class="checkin-sub">You can type, speak, or both — AI will analyze your emotional signals.</div>
+            <textarea class="checkin-textarea glow" readonly>I've been feeling a bit overwhelmed at work today, but overall things are manageable...</textarea>
+            <div class="xai-box">
+              <div class="xai-title">🔍 XAI — Why these emotions?</div>
+              <div class="xai-text">The words <span class="xai-highlight">"overwhelmed"</span> and <span class="xai-highlight">"manageable"</span> suggest moderate anxiety with a positive coping pattern. Tone analysis shows mild stress markers.</div>
+            </div>
+            <div class="modality-row">
+              <div class="modality-btn active">
+                <div class="modality-icon">⌨️</div>
+                <div class="modality-name">Text</div>
+              </div>
+              <div class="modality-btn">
+                <div class="modality-icon">🎤</div>
+                <div class="modality-name">Voice</div>
+              </div>
+              <div class="modality-btn">
+                <div class="modality-icon">📷</div>
+                <div class="modality-name">Camera</div>
+              </div>
+            </div>
+            <button class="primary-btn">Analyze & Continue →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 3: RESULTS -->
+    <div>
+      <div class="screen-label">Step 3 — Emotion Results</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-checkin" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Your Results</div>
+            </div>
+            <div style="text-align:center;padding:10px 0 20px;">
+              <div style="font-size:52px;margin-bottom:8px;">😌</div>
+              <div style="font-size:22px;font-weight:700;font-family:'Sora',sans-serif;">Calm with mild Anxiety</div>
+              <div style="font-size:13px;color:var(--text2);margin-top:4px;">Multimodal confidence: 84%</div>
+            </div>
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;margin-bottom:14px;">
+              <div style="font-size:12px;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:12px;">SIGNAL BREAKDOWN</div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:14px;">⌨️</span>
+                  <div style="flex:1;font-size:13px;">Text Analysis</div>
+                  <div style="width:80px;height:5px;background:var(--surface3);border-radius:4px;overflow:hidden;"><div style="width:72%;height:100%;background:var(--accent);border-radius:4px;"></div></div>
+                  <span style="font-size:12px;color:var(--text2);width:28px;text-align:right;">72%</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:14px;">🎤</span>
+                  <div style="flex:1;font-size:13px;">Voice Tone</div>
+                  <div style="width:80px;height:5px;background:var(--surface3);border-radius:4px;overflow:hidden;"><div style="width:88%;height:100%;background:var(--accent3);border-radius:4px;"></div></div>
+                  <span style="font-size:12px;color:var(--text2);width:28px;text-align:right;">88%</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:14px;">📷</span>
+                  <div style="flex:1;font-size:13px;">Facial</div>
+                  <div style="width:80px;height:5px;background:var(--surface3);border-radius:4px;overflow:hidden;"><div style="width:91%;height:100%;background:var(--happy);border-radius:4px;"></div></div>
+                  <span style="font-size:12px;color:var(--text2);width:28px;text-align:right;">91%</span>
+                </div>
+              </div>
+            </div>
+            <div class="xai-box" style="margin-bottom:14px;">
+              <div class="xai-title">💡 Recommended Action</div>
+              <div class="xai-text">Try a <strong style="color:var(--accent3);">4-7-8 Breathing Exercise</strong> to ease the mild anxiety signals detected in your voice. It takes just 3 minutes.</div>
+            </div>
+            <button class="primary-btn">Start CBT Exercise</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ SECTION 5: VOICE & FACE ANALYSIS ══════════ -->
+<div class="section-group">
+  <div class="section-title">⑤ Voice & Facial Analysis (Module 1 & 2)</div>
+  <div class="phone-wrap">
+
+    <!-- VOICE ANALYSIS -->
+    <div>
+      <div class="screen-label">Voice Emotion Analysis</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-voice" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Voice Analysis</div>
+            </div>
+            <div style="text-align:center;padding:10px 0 0;">
+              <div style="font-size:13px;color:var(--accent);font-family:'Sora',sans-serif;letter-spacing:1px;text-transform:uppercase;">Recording Active</div>
+            </div>
+            <div class="voice-visualizer">
+              <div class="voice-bar" style="height:20px;animation-delay:0s;"></div>
+              <div class="voice-bar" style="height:35px;animation-delay:0.1s;"></div>
+              <div class="voice-bar" style="height:50px;animation-delay:0.2s;"></div>
+              <div class="voice-bar" style="height:28px;animation-delay:0.3s;"></div>
+              <div class="voice-bar" style="height:60px;animation-delay:0.4s;"></div>
+              <div class="voice-bar" style="height:40px;animation-delay:0.5s;"></div>
+              <div class="voice-bar" style="height:55px;animation-delay:0.6s;"></div>
+              <div class="voice-bar" style="height:30px;animation-delay:0.7s;"></div>
+              <div class="voice-bar" style="height:45px;animation-delay:0.8s;"></div>
+              <div class="voice-bar" style="height:22px;animation-delay:0.9s;"></div>
+              <div class="voice-bar" style="height:50px;animation-delay:1.0s;"></div>
+              <div class="voice-bar" style="height:34px;animation-delay:1.1s;"></div>
+            </div>
+            <button class="voice-rec-btn">⏹</button>
+            <div style="text-align:center;font-size:12px;color:var(--text3);margin-bottom:20px;">Tap to stop recording · 0:12</div>
+
+            <div class="voice-result-card">
+              <div class="voice-result-title">VOCAL EMOTION PARAMETERS</div>
+              <div class="voice-param-row">
+                <div class="voice-param-name">Pitch</div>
+                <div class="voice-param-bar"><div class="voice-param-fill" style="width:60%;background:var(--accent);"></div></div>
+                <div class="voice-param-val">Moderate</div>
+              </div>
+              <div class="voice-param-row">
+                <div class="voice-param-name">Speed</div>
+                <div class="voice-param-bar"><div class="voice-param-fill" style="width:75%;background:var(--accent3);"></div></div>
+                <div class="voice-param-val">High</div>
+              </div>
+              <div class="voice-param-row">
+                <div class="voice-param-name">Pauses</div>
+                <div class="voice-param-bar"><div class="voice-param-fill" style="width:30%;background:var(--accent4);"></div></div>
+                <div class="voice-param-val">Low</div>
+              </div>
+              <div class="voice-param-row">
+                <div class="voice-param-name">Energy</div>
+                <div class="voice-param-bar"><div class="voice-param-fill" style="width:82%;background:var(--accent2);"></div></div>
+                <div class="voice-param-val">High</div>
+              </div>
+            </div>
+
+            <div class="xai-box">
+              <div class="xai-title">🔍 Voice XAI Explanation</div>
+              <div class="xai-text">High <span class="xai-highlight">speech rate</span> and elevated <span class="xai-highlight">energy level</span> are consistent with mild stress or excitement. Low pauses indicate high cognitive engagement.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FACE SCAN -->
+    <div>
+      <div class="screen-label">Facial Emotion Recognition</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-face" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Face & Body Scan</div>
+            </div>
+            <div class="face-cam-preview">
+              <div class="cam-emoji">🙂</div>
+              <div class="face-detection-box">
+                <div class="face-corner tl"></div>
+                <div class="face-corner tr"></div>
+                <div class="face-corner bl"></div>
+                <div class="face-corner br"></div>
+              </div>
+              <div class="face-cam-overlay"></div>
+              <div class="face-cam-label">Face & body detected ✓</div>
+            </div>
+
+            <div style="font-size:12px;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:10px;">DETECTED EMOTIONS</div>
+            <div class="face-emotions-grid">
+              <div class="face-emo-item top">
+                <div class="face-emo-emoji">😌</div>
+                <div class="face-emo-name">Calm</div>
+                <div class="face-emo-pct" style="color:var(--accent3);">91%</div>
+              </div>
+              <div class="face-emo-item">
+                <div class="face-emo-emoji">😊</div>
+                <div class="face-emo-name">Happy</div>
+                <div class="face-emo-pct" style="color:var(--happy);">44%</div>
+              </div>
+              <div class="face-emo-item">
+                <div class="face-emo-emoji">😔</div>
+                <div class="face-emo-name">Sad</div>
+                <div class="face-emo-pct" style="color:var(--sad);">8%</div>
+              </div>
+              <div class="face-emo-item">
+                <div class="face-emo-emoji">😰</div>
+                <div class="face-emo-name">Anxious</div>
+                <div class="face-emo-pct" style="color:var(--anxious);">12%</div>
+              </div>
+            </div>
+
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:14px;margin-bottom:12px;">
+              <div style="font-size:12px;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:10px;">BODY LANGUAGE SIGNALS</div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span style="color:var(--text2);">Posture</span><span style="color:var(--accent3);font-weight:600;">Relaxed ✓</span></div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span style="color:var(--text2);">Eye Contact</span><span style="color:var(--accent3);font-weight:600;">Steady ✓</span></div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span style="color:var(--text2);">Head Movement</span><span style="color:var(--accent4);font-weight:600;">Mild nods</span></div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span style="color:var(--text2);">Microexpressions</span><span style="color:var(--accent);font-weight:600;">Subtle smile</span></div>
+              </div>
+            </div>
+            <button class="primary-btn">Save to Timeline</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EYE TRACKING & HEAD GESTURE -->
+    <div>
+      <div class="screen-label">Eye Tracking & Head Gesture Analysis</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-face" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Eye & Head Tracking</div>
+            </div>
+
+            <!-- CAMERA PREVIEW WITH EYE OVERLAY -->
+            <div class="face-cam-preview" style="height:180px;margin-bottom:14px;position:relative;">
+              <div style="font-size:52px;">🙂</div>
+              <!-- gaze direction indicator overlay -->
+              <div style="position:absolute;top:14px;right:14px;background:rgba(56,217,180,0.15);border:1px solid rgba(56,217,180,0.4);border-radius:10px;padding:5px 10px;font-size:11px;color:var(--accent3);font-family:'Sora',sans-serif;font-weight:600;">
+                👁 Gaze: Centre
+              </div>
+              <!-- head angle badge -->
+              <div style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.5);padding:4px 12px;border-radius:50px;font-size:11px;color:rgba(255,255,255,0.8);font-family:'Sora',sans-serif;white-space:nowrap;">
+                Head pose detected · ±3° tilt
+              </div>
+              <div class="face-cam-overlay"></div>
+            </div>
+
+            <!-- GAZE DIRECTION MAP -->
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;margin-bottom:12px;">
+              <div style="font-size:12px;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:12px;">GAZE DIRECTION MAP</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
+                <div style="background:var(--surface2);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--text3);">↖ Up-Left<br><span style="color:var(--text2);font-weight:600;">8%</span></div>
+                <div style="background:rgba(56,217,180,0.1);border:1px solid rgba(56,217,180,0.3);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--accent3);font-weight:600;">↑ Centre<br><span style="font-size:13px;">64%</span></div>
+                <div style="background:var(--surface2);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--text3);">↗ Up-Right<br><span style="color:var(--text2);font-weight:600;">11%</span></div>
+                <div style="background:var(--surface2);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--text3);">← Left<br><span style="color:var(--text2);font-weight:600;">6%</span></div>
+                <div style="background:var(--surface2);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--text2);">● Direct<br><span style="font-weight:600;">72%</span></div>
+                <div style="background:var(--surface2);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--text3);">→ Right<br><span style="color:var(--text2);font-weight:600;">5%</span></div>
+                <div style="background:var(--surface2);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--text3);">↙ Down-L<br><span style="color:var(--text2);font-weight:600;">3%</span></div>
+                <div style="background:var(--surface2);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--text3);">↓ Down<br><span style="color:var(--text2);font-weight:600;">2%</span></div>
+                <div style="background:var(--surface2);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--text3);">↘ Down-R<br><span style="color:var(--text2);font-weight:600;">1%</span></div>
+              </div>
+              <div style="font-size:12px;color:var(--text2);background:rgba(56,217,180,0.06);border-radius:10px;padding:10px;">
+                Steady central gaze → <span style="color:var(--accent3);font-weight:600;">High focus & engagement</span>
+              </div>
+            </div>
+
+            <!-- BLINK RATE + HEAD GESTURE -->
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;margin-bottom:12px;">
+              <div style="font-size:12px;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:12px;">BLINK RATE & HEAD GESTURES</div>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;">👁</span><span style="font-size:13px;color:var(--text2);">Blink Rate</span></div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <div style="font-size:13px;font-weight:600;color:var(--accent3);">18 / min</div>
+                    <div style="font-size:11px;background:rgba(56,217,180,0.12);color:var(--accent3);border-radius:50px;padding:2px 8px;font-family:'Sora',sans-serif;">Normal</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;">🔄</span><span style="font-size:13px;color:var(--text2);">Head Tilt</span></div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <div style="font-size:13px;font-weight:600;color:var(--accent);">±3° left</div>
+                    <div style="font-size:11px;background:rgba(124,111,247,0.12);color:var(--accent);border-radius:50px;padding:2px 8px;font-family:'Sora',sans-serif;">Relaxed</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;">↕️</span><span style="font-size:13px;color:var(--text2);">Nodding</span></div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <div style="font-size:13px;font-weight:600;color:var(--accent4);">4 nods/min</div>
+                    <div style="font-size:11px;background:rgba(245,166,35,0.12);color:var(--accent4);border-radius:50px;padding:2px 8px;font-family:'Sora',sans-serif;">Engaged</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:16px;">↔️</span><span style="font-size:13px;color:var(--text2);">Head Shake</span></div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <div style="font-size:13px;font-weight:600;color:var(--text2);">0 / min</div>
+                    <div style="font-size:11px;background:var(--surface3);color:var(--text3);border-radius:50px;padding:2px 8px;font-family:'Sora',sans-serif;">None</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- XAI BOX -->
+            <div class="xai-box" style="margin-bottom:14px;">
+              <div class="xai-title">🔍 Eye & Gesture Insight</div>
+              <div class="xai-text">Consistent <span class="xai-highlight">central gaze</span> and normal <span class="xai-highlight">blink rate</span> indicate calm attentiveness. Frequent nodding suggests active cognitive processing, consistent with an engaged emotional state.</div>
+            </div>
+            <button class="primary-btn">Add to Multimodal Analysis</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ SECTION 5b: MULTIMODAL FUSION ══════════ -->
+<div class="section-group">
+  <div class="section-title">⑤b Multimodal Fusion — Real-Time View (Module 3)</div>
+  <div class="phone-wrap">
+
+    <div>
+      <div class="screen-label">Live Fusion Dashboard</div>
+      <div class="phone wide">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-checkin" style="background:var(--bg);padding-top:20px;padding-bottom:90px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Multimodal Fusion</div>
+            </div>
+
+            <!-- FUSED RESULT HERO -->
+            <div style="background:linear-gradient(135deg,#1a1d2e,#1e1626);border:1px solid rgba(124,111,247,0.25);border-radius:22px;padding:20px;margin-bottom:16px;text-align:center;position:relative;overflow:hidden;">
+              <div style="position:absolute;top:-30px;right:-30px;width:120px;height:120px;background:radial-gradient(circle,rgba(124,111,247,0.15),transparent 70%);border-radius:50%;"></div>
+              <div style="font-size:11px;color:var(--accent);font-family:'Sora',sans-serif;letter-spacing:1px;text-transform:uppercase;margin-bottom:10px;">Fused Emotional State</div>
+              <div style="font-size:52px;margin-bottom:8px;">😌</div>
+              <div style="font-size:22px;font-weight:700;font-family:'Sora',sans-serif;margin-bottom:4px;">Calm — Mildly Engaged</div>
+              <div style="font-size:13px;color:var(--text2);">Multimodal confidence: <span style="color:var(--accent3);font-weight:600;">87%</span></div>
+              <div style="margin-top:14px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:11px;background:rgba(56,217,180,0.12);color:var(--accent3);border-radius:50px;padding:4px 10px;font-family:'Sora',sans-serif;border:1px solid rgba(56,217,180,0.2);">Text ✓</span>
+                <span style="font-size:11px;background:rgba(124,111,247,0.12);color:var(--accent);border-radius:50px;padding:4px 10px;font-family:'Sora',sans-serif;border:1px solid rgba(124,111,247,0.2);">Voice ✓</span>
+                <span style="font-size:11px;background:rgba(232,121,160,0.12);color:var(--accent2);border-radius:50px;padding:4px 10px;font-family:'Sora',sans-serif;border:1px solid rgba(232,121,160,0.2);">Face ✓</span>
+                <span style="font-size:11px;background:rgba(245,166,35,0.12);color:var(--accent4);border-radius:50px;padding:4px 10px;font-family:'Sora',sans-serif;border:1px solid rgba(245,166,35,0.2);">Eye/Head ✓</span>
+              </div>
+            </div>
+
+            <!-- SIGNAL CONTRIBUTION BREAKDOWN -->
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:18px;margin-bottom:14px;">
+              <div style="font-size:12px;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:14px;">SIGNAL WEIGHT IN FUSION</div>
+
+              <!-- Text -->
+              <div style="margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <div style="display:flex;align-items:center;gap:6px;"><span>⌨️</span><span style="font-size:13px;font-weight:500;">Text Analysis</span></div>
+                  <span style="font-size:12px;color:var(--text2);font-family:'Sora',sans-serif;">Calm 72% · Anxious 18%</span>
+                </div>
+                <div style="height:7px;background:var(--surface3);border-radius:4px;overflow:hidden;">
+                  <div style="width:72%;height:100%;background:linear-gradient(90deg,var(--accent3),var(--accent));border-radius:4px;"></div>
+                </div>
+              </div>
+
+              <!-- Voice -->
+              <div style="margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <div style="display:flex;align-items:center;gap:6px;"><span>🎤</span><span style="font-size:13px;font-weight:500;">Voice Tone</span></div>
+                  <span style="font-size:12px;color:var(--text2);font-family:'Sora',sans-serif;">Calm 88% · Stress 12%</span>
+                </div>
+                <div style="height:7px;background:var(--surface3);border-radius:4px;overflow:hidden;">
+                  <div style="width:88%;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:4px;"></div>
+                </div>
+              </div>
+
+              <!-- Face -->
+              <div style="margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <div style="display:flex;align-items:center;gap:6px;"><span>📷</span><span style="font-size:13px;font-weight:500;">Facial Expression</span></div>
+                  <span style="font-size:12px;color:var(--text2);font-family:'Sora',sans-serif;">Calm 91% · Happy 44%</span>
+                </div>
+                <div style="height:7px;background:var(--surface3);border-radius:4px;overflow:hidden;">
+                  <div style="width:91%;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent4));border-radius:4px;"></div>
+                </div>
+              </div>
+
+              <!-- Eye & Head -->
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <div style="display:flex;align-items:center;gap:6px;"><span>👁</span><span style="font-size:13px;font-weight:500;">Eye & Head Gestures</span></div>
+                  <span style="font-size:12px;color:var(--text2);font-family:'Sora',sans-serif;">Engaged 80% · Neutral 20%</span>
+                </div>
+                <div style="height:7px;background:var(--surface3);border-radius:4px;overflow:hidden;">
+                  <div style="width:80%;height:100%;background:linear-gradient(90deg,var(--accent4),var(--accent3));border-radius:4px;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- FUSION CONFLICT NOTICE -->
+            <div style="background:rgba(245,166,35,0.07);border:1px solid rgba(245,166,35,0.2);border-radius:16px;padding:14px;margin-bottom:14px;">
+              <div style="font-size:12px;color:var(--accent4);font-family:'Sora',sans-serif;font-weight:600;margin-bottom:6px;display:flex;align-items:center;gap:6px;">⚠️ Modality Discrepancy Detected</div>
+              <div style="font-size:13px;color:var(--text2);line-height:1.55;">Your <span style="color:var(--accent4);">text</span> shows mild anxiety (18%) that your <span style="color:var(--accent4);">face and voice</span> don't reflect. This may indicate suppressed stress or background worry.</div>
+            </div>
+
+            <!-- AUDIO-VISUAL XAI -->
+            <div class="xai-box" style="margin-bottom:14px;">
+              <div class="xai-title">🔍 Audio-Visual XAI — What drove this result?</div>
+              <div class="xai-text">
+                Dominant signal: <span class="xai-highlight">Facial expression (91% calm)</span> weighted most heavily.<br><br>
+                Supporting: <span class="xai-highlight">Voice energy</span> confirmed calm baseline. <span class="xai-highlight">Central gaze + normal blink rate</span> reinforced engagement. Text's anxious tone was overridden by strong multimodal calm consensus.
+              </div>
+            </div>
+
+            <button class="primary-btn">Save Fusion Report</button>
+
+            <!-- BOTTOM NAV -->
+            <div class="bottom-nav">
+              <div class="nav-item"><div class="nav-icon">🏠</div><div class="nav-label">Home</div></div>
+              <div class="nav-item"><div class="nav-icon">📊</div><div class="nav-label">Insights</div></div>
+              <div class="nav-item"><div class="nav-center-btn">✨</div></div>
+              <div class="nav-item"><div class="nav-icon">🧘</div><div class="nav-label">Wellness</div></div>
+              <div class="nav-item"><div class="nav-icon">👤</div><div class="nav-label">Profile</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ SECTION 6: INSIGHTS & ANALYTICS ══════════ -->
+<div class="section-group">
+  <div class="section-title">⑥ Insights & Predictive Analytics (Module 4)</div>
+  <div class="phone-wrap">
+    <div>
+      <div class="screen-label">Analytics Dashboard</div>
+      <div class="phone wide">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-insights" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="insight-header">
+              <div class="insight-h">Your Insights</div>
+              <div class="filter-chip">This Week ▾</div>
+            </div>
+
+            <!-- TREND CARDS -->
+            <div class="trend-card">
+              <div class="trend-card-header">
+                <div>
+                  <div class="trend-card-title">Overall Wellness Score</div>
+                  <div class="trend-card-sub">Based on all modalities · 7 days</div>
+                </div>
+                <div class="trend-badge up">↑ +12%</div>
+              </div>
+              <div style="display:flex;align-items:flex-end;gap:5px;height:50px;">
+                <div style="flex:1;background:rgba(124,111,247,0.3);border-radius:3px 3px 0 0;height:35%;"></div>
+                <div style="flex:1;background:rgba(124,111,247,0.5);border-radius:3px 3px 0 0;height:55%;"></div>
+                <div style="flex:1;background:rgba(240,92,110,0.4);border-radius:3px 3px 0 0;height:30%;"></div>
+                <div style="flex:1;background:rgba(245,166,35,0.5);border-radius:3px 3px 0 0;height:60%;"></div>
+                <div style="flex:1;background:rgba(56,217,180,0.5);border-radius:3px 3px 0 0;height:80%;"></div>
+                <div style="flex:1;background:rgba(56,217,180,0.4);border-radius:3px 3px 0 0;height:70%;"></div>
+                <div style="flex:1;background:linear-gradient(180deg,#7c6ff7,#38d9b4);border-radius:3px 3px 0 0;height:90%;"></div>
+              </div>
+            </div>
+
+            <div class="trend-card">
+              <div class="trend-card-header">
+                <div>
+                  <div class="trend-card-title">Emotion Distribution</div>
+                  <div class="trend-card-sub">Across all check-ins this week</div>
+                </div>
+                <div class="trend-badge neutral">14 entries</div>
+              </div>
+              <div class="emotion-breakdown">
+                <div class="emotion-tag"><div class="emotion-dot" style="background:var(--calm);"></div>Calm 38%</div>
+                <div class="emotion-tag"><div class="emotion-dot" style="background:var(--happy);"></div>Happy 24%</div>
+                <div class="emotion-tag"><div class="emotion-dot" style="background:var(--anxious);"></div>Anxious 18%</div>
+                <div class="emotion-tag"><div class="emotion-dot" style="background:var(--sad);"></div>Sad 12%</div>
+                <div class="emotion-tag"><div class="emotion-dot" style="background:var(--angry);"></div>Angry 8%</div>
+              </div>
+            </div>
+
+            <div class="trend-card">
+              <div class="trend-card-header">
+                <div>
+                  <div class="trend-card-title">Predictive Forecast</div>
+                  <div class="trend-card-sub">AI prediction for next 3 days</div>
+                </div>
+                <div class="trend-badge up">Positive</div>
+              </div>
+              <div style="background:linear-gradient(135deg,rgba(56,217,180,0.06),rgba(124,111,247,0.06));border:1px solid rgba(56,217,180,0.15);border-radius:14px;padding:12px;">
+                <div style="font-size:13px;color:var(--text2);line-height:1.6;">Based on your recent patterns, your emotional stability is improving. Anxiety peaks tend to occur on <span style="color:var(--accent);">Wednesday afternoons</span>. Consider a morning CBT session to pre-empt this.</div>
+              </div>
+            </div>
+
+            <!-- TOP TRIGGERS -->
+            <div style="margin-bottom:8px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);font-family:'Sora',sans-serif;">AI-Detected Triggers</div>
+            <div class="trend-card" style="margin-bottom:14px;">
+              <div class="trigger-list">
+                <div class="trigger-item">
+                  <div class="trigger-icon">💼</div>
+                  <div class="trigger-info">
+                    <div class="trigger-name">Work Deadlines</div>
+                    <div class="trigger-count">Triggered anxiety 6x this week</div>
+                  </div>
+                  <div class="trigger-bar-wrap">
+                    <div class="trigger-bar-bg"><div class="trigger-bar-fill" style="width:90%;"></div></div>
+                  </div>
+                </div>
+                <div class="trigger-item">
+                  <div class="trigger-icon">😴</div>
+                  <div class="trigger-info">
+                    <div class="trigger-name">Poor Sleep</div>
+                    <div class="trigger-count">Correlated with low mood 4x</div>
+                  </div>
+                  <div class="trigger-bar-wrap">
+                    <div class="trigger-bar-bg"><div class="trigger-bar-fill" style="width:65%;"></div></div>
+                  </div>
+                </div>
+                <div class="trigger-item">
+                  <div class="trigger-icon">🌅</div>
+                  <div class="trigger-info">
+                    <div class="trigger-name">Morning Routine</div>
+                    <div class="trigger-count">Boosts mood 5x this week</div>
+                  </div>
+                  <div class="trigger-bar-wrap">
+                    <div class="trigger-bar-bg"><div class="trigger-bar-fill" style="width:80%;background:var(--accent3);"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- BOTTOM NAV -->
+            <div class="bottom-nav">
+              <div class="nav-item"><div class="nav-icon">🏠</div><div class="nav-label">Home</div></div>
+              <div class="nav-item active"><div class="nav-icon">📊</div><div class="nav-label" style="color:var(--accent);">Insights</div></div>
+              <div class="nav-item"><div class="nav-center-btn">✨</div></div>
+              <div class="nav-item"><div class="nav-icon">🧘</div><div class="nav-label">Wellness</div></div>
+              <div class="nav-item"><div class="nav-icon">👤</div><div class="nav-label">Profile</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ SECTION 7: CBT INTERVENTIONS ══════════ -->
+<div class="section-group">
+  <div class="section-title">⑦ CBT Interventions & Wellness (Module 1 & 3)</div>
+  <div class="phone-wrap">
+    <div>
+      <div class="screen-label">Wellness & CBT</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-cbt" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Wellness & CBT</div>
+            </div>
+
+            <div class="cbt-hero">
+              <div class="cbt-hero-label">⚡ Recommended For You</div>
+              <div class="cbt-hero-title">4-7-8 Breathing Technique</div>
+              <div class="cbt-hero-sub">Based on your voice analysis showing mild stress markers. This 3-minute exercise reduces anxiety by activating your parasympathetic nervous system.</div>
+              <button class="cbt-start-btn">▶ Start Exercise · 3 min</button>
+            </div>
+
+            <div style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:12px;">ALL EXERCISES</div>
+            <div class="exercise-list">
+              <div class="exercise-card">
+                <div class="exercise-icon-wrap teal">🌬️</div>
+                <div class="exercise-info">
+                  <div class="exercise-name">4-7-8 Breathing</div>
+                  <div class="exercise-desc">Anxiety · Stress</div>
+                </div>
+                <div class="exercise-duration">3 min</div>
+              </div>
+              <div class="exercise-card">
+                <div class="exercise-icon-wrap purple">🧠</div>
+                <div class="exercise-info">
+                  <div class="exercise-name">Cognitive Reframing</div>
+                  <div class="exercise-desc">Negative thoughts</div>
+                </div>
+                <div class="exercise-duration">5 min</div>
+              </div>
+              <div class="exercise-card">
+                <div class="exercise-icon-wrap orange">🌍</div>
+                <div class="exercise-info">
+                  <div class="exercise-name">5-4-3-2-1 Grounding</div>
+                  <div class="exercise-desc">Panic · Overwhelm</div>
+                </div>
+                <div class="exercise-duration">4 min</div>
+              </div>
+              <div class="exercise-card">
+                <div class="exercise-icon-wrap pink">📝</div>
+                <div class="exercise-info">
+                  <div class="exercise-name">Gratitude Journal</div>
+                  <div class="exercise-desc">Low mood · Sadness</div>
+                </div>
+                <div class="exercise-duration">7 min</div>
+              </div>
+              <div class="exercise-card">
+                <div class="exercise-icon-wrap teal">🧘</div>
+                <div class="exercise-info">
+                  <div class="exercise-name">Body Scan Meditation</div>
+                  <div class="exercise-desc">Tension · Fatigue</div>
+                </div>
+                <div class="exercise-duration">8 min</div>
+              </div>
+            </div>
+
+            <!-- BOTTOM NAV -->
+            <div class="bottom-nav">
+              <div class="nav-item"><div class="nav-icon">🏠</div><div class="nav-label">Home</div></div>
+              <div class="nav-item"><div class="nav-icon">📊</div><div class="nav-label">Insights</div></div>
+              <div class="nav-item"><div class="nav-center-btn">✨</div></div>
+              <div class="nav-item active"><div class="nav-icon">🧘</div><div class="nav-label" style="color:var(--accent);">Wellness</div></div>
+              <div class="nav-item"><div class="nav-icon">👤</div><div class="nav-label">Profile</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ SECTION 8: CRISIS DETECTION ══════════ -->
+<div class="section-group">
+  <div class="section-title">⑧ Crisis Detection & Human Escalation (Module 2 & 4)</div>
+  <div class="phone-wrap">
+    <div>
+      <div class="screen-label">Crisis Alert Screen</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-crisis" style="padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="screen-topbar">
+              <div class="back-btn">←</div>
+              <div class="topbar-title">Support Resources</div>
+            </div>
+            <div class="crisis-alert-banner">
+              <div class="crisis-icon">🆘</div>
+              <div class="crisis-title">We're here for you</div>
+              <div class="crisis-sub">EmoTrack has detected signs of significant emotional distress. You're not alone. Please reach out to a professional or someone you trust.</div>
+              <button class="crisis-btn-primary">📞 Call Crisis Helpline Now</button>
+              <button class="crisis-btn-sec">💬 Chat with a Counselor</button>
+              <button class="crisis-btn-sec" style="color:var(--text2);border-color:transparent;background:transparent;font-size:13px;padding:8px;">I'm okay, take me back</button>
+            </div>
+
+            <div style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:10px;">SUPPORT RESOURCES</div>
+            <div class="resource-list">
+              <div class="resource-card">
+                <div class="resource-icon-w" style="background:rgba(240,92,110,0.1);">🆘</div>
+                <div>
+                  <div class="resource-name">Umang Helpline (Pakistan)</div>
+                  <div class="resource-sub">0317-4288665 · 24/7 Available</div>
+                </div>
+              </div>
+              <div class="resource-card">
+                <div class="resource-icon-w" style="background:rgba(124,111,247,0.1);">🧑‍⚕️</div>
+                <div>
+                  <div class="resource-name">Connect to Therapist</div>
+                  <div class="resource-sub">Human-AI escalation protocol active</div>
+                </div>
+              </div>
+              <div class="resource-card">
+                <div class="resource-icon-w" style="background:rgba(56,217,180,0.1);">👥</div>
+                <div>
+                  <div class="resource-name">Trusted Contact</div>
+                  <div class="resource-sub">Notify your emergency contact</div>
+                </div>
+              </div>
+              <div class="resource-card">
+                <div class="resource-icon-w" style="background:rgba(245,166,35,0.1);">📖</div>
+                <div>
+                  <div class="resource-name">Self-Help Resources</div>
+                  <div class="resource-sub">Coping guides & articles</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ SECTION 9: PROFILE & SETTINGS ══════════ -->
+<div class="section-group">
+  <div class="section-title">⑨ Profile & Settings</div>
+  <div class="phone-wrap">
+    <div>
+      <div class="screen-label">Profile & Settings</div>
+      <div class="phone">
+        <div class="phone-notch"><div class="notch-pill"><div class="notch-cam"></div><div class="notch-dot"></div></div></div>
+        <div class="phone-screen">
+          <div class="s-profile" style="background:var(--bg);padding-top:20px;">
+            <div class="phone-bar"><span>9:41</span><div class="icons"><span>📶</span><span>🔋</span></div></div>
+            <div class="profile-hero">
+              <div class="profile-avatar">🙂</div>
+              <div class="profile-name">Momin Munir</div>
+              <div class="profile-sub">Member since Jan 2026 · 7-day streak 🔥</div>
+            </div>
+
+            <div class="profile-stats">
+              <div class="stat-card">
+                <div class="stat-val">47</div>
+                <div class="stat-label">Check-ins</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-val">12</div>
+                <div class="stat-label">CBT Done</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-val">84%</div>
+                <div class="stat-label">Wellness</div>
+              </div>
+            </div>
+
+            <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);font-family:'Sora',sans-serif;margin-bottom:10px;">SETTINGS</div>
+            <div class="settings-list">
+              <div class="settings-item">
+                <div class="settings-icon v1">🎤</div>
+                <div class="settings-info">
+                  <div class="settings-name">Voice Analysis</div>
+                  <div class="settings-sub">Allow microphone access</div>
+                </div>
+                <div class="toggle"></div>
+              </div>
+              <div class="settings-item">
+                <div class="settings-icon v2">📷</div>
+                <div class="settings-info">
+                  <div class="settings-name">Camera & Face Scan</div>
+                  <div class="settings-sub">On-device processing only</div>
+                </div>
+                <div class="toggle"></div>
+              </div>
+              <div class="settings-item">
+                <div class="settings-icon v3">🔔</div>
+                <div class="settings-info">
+                  <div class="settings-name">Check-In Reminders</div>
+                  <div class="settings-sub">Daily · 9:00 AM</div>
+                </div>
+                <div class="toggle"></div>
+              </div>
+              <div class="settings-item">
+                <div class="settings-icon v4">🔒</div>
+                <div class="settings-info">
+                  <div class="settings-name">Data & Privacy</div>
+                  <div class="settings-sub">Encryption, sharing controls</div>
+                </div>
+                <div class="settings-arrow">›</div>
+              </div>
+              <div class="settings-item">
+                <div class="settings-icon v5">🆘</div>
+                <div class="settings-info">
+                  <div class="settings-name">Emergency Contact</div>
+                  <div class="settings-sub">Add a trusted person</div>
+                </div>
+                <div class="settings-arrow">›</div>
+              </div>
+            </div>
+
+            <!-- BOTTOM NAV -->
+            <div class="bottom-nav">
+              <div class="nav-item"><div class="nav-icon">🏠</div><div class="nav-label">Home</div></div>
+              <div class="nav-item"><div class="nav-icon">📊</div><div class="nav-label">Insights</div></div>
+              <div class="nav-item"><div class="nav-center-btn">✨</div></div>
+              <div class="nav-item"><div class="nav-icon">🧘</div><div class="nav-label">Wellness</div></div>
+              <div class="nav-item active"><div class="nav-icon">👤</div><div class="nav-label" style="color:var(--accent);">Profile</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<div style="text-align:center;margin-top:20px;color:var(--text3);font-size:12px;font-family:'Sora',sans-serif;line-height:1.8;">
+  <div>EmoTrack · FYP Proposal S26-023-D</div>
+  <div>NUCES Islamabad · Session 2022–2026</div>
+  <div style="margin-top:8px;color:var(--text3);">Supervised by Ms. Hira Mastoor & Ms. Rabail Zahid</div>
+</div>
+
+</body>
+</html>

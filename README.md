@@ -1,202 +1,59 @@
-emotrack
-========
+# EmoTrack
 
-Multimodal emotion tracking app built with Flutter (mobile UI) and a Python Flask backend (text + voice emotion analysis, explainability, and CBT recommendations).
-
-This guide explains how to:
-
-- **Run the Flutter app**
-- **Run the Flask backend**
-- **Configure your own Groq API key (Whisper speech‑to‑text)**
-- Get teammates set up quickly on a fresh clone.
-
-> Note: API keys and local environment files are **not committed** to git. Each collaborator must create their own `.env` with their Groq key.
+AI-powered emotional wellness and therapy-support platform for stress, anxiety, emotional burnout, and mood instability. EmoTrack uses **multimodal** emotion analysis (text, voice, and visual cues), **explainable** feedback (XAI), and **personalized CBT-based micro-interventions** to support emotional self-awareness and healthy coping. It does not perform clinical diagnosis or replace licensed mental health professionals.
 
 ---
 
-## Prerequisites
+## Objectives
 
-- **Flutter** (3.x) and **Dart** installed  
-  See the [Flutter install docs](https://docs.flutter.dev/get-started/install) for your OS.
-- **Python 3.10+** (for the backend)
-- **pip** for installing Python packages
-- (Recommended) **virtualenv** / `python -m venv`
-- Optional but recommended for some audio formats: **ffmpeg** installed and on your `PATH`
-
----
-
-## 1. Clone the repository
-
-```bash
-git clone <your-github-url>.git
-cd emotrack
-```
-
-All paths below assume you are in the repo root (`emotrack`).
+- Enhance emotional self-awareness through **multimodal emotion detection** (text, voice, face, body language).
+- Provide **transparent, explainable** emotional feedback using XAI techniques (e.g. word highlighting, LIME-style scores).
+- Support healthy coping via **personalized CBT-based micro-interventions** (breathing, grounding, cognitive reframing).
+- Detect **early warning signs** of emotional distress using predictive analytics.
+- Ensure user safety through **crisis detection and human–AI escalation** where needed.
+- Maintain **ethical boundaries**: no diagnosis or medical treatment recommendations.
 
 ---
 
-## 2. Backend setup (Flask + Groq Whisper)
+## System modules
 
-The backend lives in the `backend` directory and exposes:
+1. **Text & Voice Emotion Analysis** — Text/voice emotion detection, explainability & word highlighting, rule-based CBT interventions.
+2. **Visual Emotion Analysis** — Facial emotion recognition, body language analysis, crisis detection & referral.
+3. **Behavioral & Multimodal** — Eye/head tracking, multimodal fusion (text + voice + vision), audio-visual explainability.
+4. **Mental Health Insights & Human Support** — Predictive analytics, trigger/pattern insights, high-risk emotion alerts.
 
-- `/explain` – LIME‑style text explainability for the DistilBERT emotion model
-- `/cbt/intervention` – CBT exercise recommendation
-- `/voice/emotion` – Voice emotion recognition + acoustic features + optional transcript
-
-### 2.1 Create a virtual environment
-
-```bash
-cd backend
-python -m venv .venv
-
-# Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-
-# macOS / Linux
-source .venv/bin/activate
-```
-
-### 2.2 Install backend dependencies
-
-```bash
-pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-This pulls in Flask, TensorFlow Lite, transformers, PyTorch, librosa, and the Groq client library.
-
-### 2.3 Configure your Groq API key
-
-The backend uses **Groq Whisper (whisper-large-v3-turbo)** for speech‑to‑text in `/voice/emotion`.
-
-1. Create (or log in to) your Groq account and generate an API key.
-2. In `backend/`, create a file named `.env` (this file is gitignored):
-
-   ```bash
-   cd backend
-   echo GROQ_API_KEY=sk_your_key_here > .env
-   ```
-
-3. Alternatively, you can export the variable directly in your shell:
-
-   ```bash
-   # Windows PowerShell
-   setx GROQ_API_KEY "sk_your_key_here"
-
-   # macOS / Linux (session-only)
-   export GROQ_API_KEY="sk_your_key_here"
-   ```
-
-The backend reads this variable via:
-
-- `GROQ_API_KEY` → used in `backend/app.py` to initialise the Groq client.
-
-> If `GROQ_API_KEY` is **not** set, `/voice/emotion` will still run the wav2vec2 **voice emotion** and acoustic features, but transcription will silently fail and the `transcript` field will be empty.
-
-### 2.4 Run the backend server
-
-From `backend/` with the virtualenv activated:
-
-```bash
-python app.py
-```
-
-By default this starts Flask on:
-
-- `http://0.0.0.0:5000`
-
-You can test it quickly:
-
-```bash
-curl http://localhost:5000/health
-# → {"status": "ok"}
-```
-
-Make sure this port/host matches the URLs used in the Flutter app (next section).
+*This repository currently implements Module 1 (text + voice emotion, explainability, CBT) with a Flutter mobile UI and Python Flask backend.*
 
 ---
 
-## 3. Flutter app setup
+## Tech stack
 
-Back in the repo root:
-
-```bash
-cd ..
-flutter pub get
-```
-
-### 3.1 Configure backend base URLs in Flutter
-
-Two Dart files reference the backend:
-
-- `lib/screens/emotion_checkin_screen.dart`
-  - Constant: `kCbtApiBaseUrl`
-- `lib/screens/voice_analysis_screen.dart`
-  - Constant: `_kVoiceApiBase`
-
-On your machine, set both of these to point to wherever the Flask backend is running, for example:
-
-```dart
-// emotion_checkin_screen.dart
-const String kCbtApiBaseUrl = 'http://192.168.0.192:5000';
-
-// voice_analysis_screen.dart
-const String _kVoiceApiBase = 'http://192.168.0.192:5000';
-```
-
-Use:
-
-- `http://10.0.2.2:5000` for Android emulators (maps to host `localhost`)
-- Your machine’s LAN IP (e.g. `http://192.168.x.x:5000`) for physical devices on the same Wi‑Fi
-
-Each collaborator should update these constants locally to match their setup.
-
-### 3.2 Run the Flutter app
-
-With a device/emulator connected:
-
-```bash
-flutter run
-```
-
-The app will:
-
-- Call `/explain` and `/cbt/intervention` for text‑based check‑ins
-- Call `/voice/emotion` for voice check‑ins (requires backend + Groq API key)
+- **Mobile:** Flutter (Dart) — emotion check-in, voice recording, CBT flow, on-device text emotion (TFLite).
+- **Backend:** Python Flask — `/explain` (LIME-style), `/cbt/intervention`, `/voice/emotion` (Wav2Vec2 SER + Groq Whisper).
+- **Assets:** Emotion model tokenizer and metadata; TFLite models excluded via `.gitignore`.
 
 ---
 
-## 4. Collaborator quick-start checklist
+## Quick links
 
-For any teammate pulling this repo from GitHub:
-
-1. **Clone the repo** and run `flutter pub get`.
-2. **Set up the backend**:
-   - `cd backend`
-   - Create virtualenv: `python -m venv .venv` and activate it.
-   - `pip install -r requirements.txt`.
-3. **Get their own Groq API key** and set `GROQ_API_KEY`:
-   - Create `backend/.env` with `GROQ_API_KEY=...` (recommended), or
-   - Export the env var in their shell.
-4. **Run the backend**: `python app.py`.
-5. **Update Flutter base URLs** in:
-   - `lib/screens/emotion_checkin_screen.dart` (`kCbtApiBaseUrl`)
-   - `lib/screens/voice_analysis_screen.dart` (`_kVoiceApiBase`)
-6. **Run the Flutter app**: `flutter run`.
-
-After these steps, text + voice emotion analysis and CBT recommendations should work end‑to‑end.
+- **[Implementation guide](Implementation_guide.md)** — Setup, Conda/venv, Groq API key, Flutter backend URLs, and collaborator checklist.
 
 ---
 
-## 5. Notes on secrets and git
+## Repo structure
 
-- `.gitignore` is configured to ignore:
-  - `.env` files
-  - Virtual environments (`.venv/`, `venv/`, `env/`)
-  - Large model binaries (`*.tflite`, `*.pt`, etc.)
-  - IDE and build artifacts
-- **Never commit your Groq API key or other credentials** into source files or tracked config.
+| Path | Description |
+|------|-------------|
+| `lib/` | Flutter app (screens, widgets, on-device classifier, CBT API client) |
+| `backend/` | Flask API (emotion, explainability, CBT, voice SER, transcription) |
+| `assets/` | Emotion model tokenizer and metadata (TFLite binaries gitignored) |
 
-If a key is ever accidentally committed, **rotate it immediately** in the provider dashboard and push a commit removing the secret from the code.
+See [Implementation_guide.md](Implementation_guide.md) for clone, run, and environment steps.
 
+---
+
+## Collaborators
+
+-Momin Munir 
+-Zuhaak Ahmad
+-Omer Afzal

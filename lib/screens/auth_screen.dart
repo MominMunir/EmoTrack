@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/colors.dart';
 import '../widgets/input_field.dart';
 import '../widgets/primary_button.dart';
+import 'home_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -13,6 +15,51 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   int _tabIndex = 0; // 0 = Sign In, 1 = Sign Up
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSubmit() async {
+    final isSignIn = _tabIndex == 0;
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() {
+        _errorText = 'Please enter a valid email address.';
+      });
+      return;
+    }
+    if (password.length < 6) {
+      setState(() {
+        _errorText = 'Password should be at least 6 characters.';
+      });
+      return;
+    }
+    final displayName = isSignIn
+        ? (name.isNotEmpty ? name : email.split('@').first)
+        : (name.isNotEmpty ? name : 'there');
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('user_name', displayName);
+
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => const HomeScreen(),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,29 +74,54 @@ class _AuthScreenState extends State<AuthScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Logo row
+              // Logo row + Skip
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      gradient: kGradPrimary,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      '🧠',
-                      style: TextStyle(fontSize: 20),
-                    ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          gradient: kGradPrimary,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text(
+                          '🧠',
+                          style: TextStyle(fontSize: 20),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'EmoTrack',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: kText,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'EmoTrack',
-                    style: textTheme.titleMedium?.copyWith(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: kText,
+                  TextButton(
+                    onPressed: () async {
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setString('user_name', 'there');
+                      if (!mounted) return;
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(
+                          builder: (_) => const HomeScreen(),
+                        ),
+                      );
+                    },
+                    child: Text(
+                      'Skip',
+                      style: textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        color: kText3,
+                        decoration: TextDecoration.underline,
+                      ),
                     ),
                   ),
                 ],
@@ -85,21 +157,24 @@ class _AuthScreenState extends State<AuthScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (!isSignIn) ...[
-                        const InputField(
+                        InputField(
                           label: 'Name',
                           hintText: 'How should EmoTrack greet you?',
+                          controller: _nameController,
                         ),
                         const SizedBox(height: 14),
                       ],
-                      const InputField(
+                      InputField(
                         label: 'Email',
                         hintText: 'you@example.com',
+                        controller: _emailController,
                       ),
                       const SizedBox(height: 14),
-                      const InputField(
+                      InputField(
                         label: 'Password',
                         hintText: '••••••••',
                         obscureText: true,
+                        controller: _passwordController,
                       ),
                       if (isSignIn) ...[
                         const SizedBox(height: 8),
@@ -122,10 +197,19 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 22),
                       PrimaryButton(
                         label: isSignIn ? 'Sign In' : 'Create account',
-                        onPressed: () {
-                          // prototype only
-                        },
+                        onPressed: _handleSubmit,
                       ),
+                      if (_errorText != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _errorText!,
+                          style: textTheme.bodySmall?.copyWith(
+                            fontSize: 12,
+                            color: Colors.redAccent,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 20),
                       const _AuthDivider(),
                       const SizedBox(height: 16),

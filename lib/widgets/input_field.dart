@@ -8,11 +8,13 @@ class InputField extends StatelessWidget {
     required this.label,
     this.hintText,
     this.obscureText = false,
+    this.controller,
   });
 
   final String label;
   final String? hintText;
   final bool obscureText;
+  final TextEditingController? controller;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +31,7 @@ class InputField extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         TextField(
+          controller: controller,
           obscureText: obscureText,
           style: const TextStyle(
             fontSize: 14,

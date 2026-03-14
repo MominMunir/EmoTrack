@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/colors.dart';
 import '../widgets/bottom_nav_bar.dart';
@@ -18,6 +19,22 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _navIndex = 0;
+  String _displayName = 'there';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadName();
+  }
+
+  Future<void> _loadName() async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString('user_name');
+    if (!mounted) return;
+    setState(() {
+      _displayName = (name == null || name.isEmpty) ? 'there' : name;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _HeaderRow(textTheme: textTheme),
+                    _HeaderRow(textTheme: textTheme, displayName: _displayName),
                     const SizedBox(height: 18),
                     const _MoodCard(),
                     const SizedBox(height: 24),
@@ -74,9 +91,10 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({required this.textTheme});
+  const _HeaderRow({required this.textTheme, required this.displayName});
 
   final TextTheme textTheme;
+  final String displayName;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +113,7 @@ class _HeaderRow extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              'Momin',
+              displayName,
               style: textTheme.titleMedium?.copyWith(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,

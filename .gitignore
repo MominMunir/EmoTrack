@@ -1,9 +1,15 @@
-# Miscellaneous
+# ═══════════════════════════════════════════════════════════════════════════════
+# OS / editor junk
+# ═══════════════════════════════════════════════════════════════════════════════
+.DS_Store
+Thumbs.db
 *.class
 *.log
 *.pyc
+*.pyo
 *.swp
-.DS_Store
+*.swo
+*~
 .atom/
 .build/
 .buildlog/
@@ -12,26 +18,29 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# ═══════════════════════════════════════════════════════════════════════════════
+# IDE / editor
+# ═══════════════════════════════════════════════════════════════════════════════
 *.iml
 *.ipr
 *.iws
 .idea/
+.vscode/
+*.code-workspace
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
+# ═══════════════════════════════════════════════════════════════════════════════
+# Flutter / Dart / Pub
+# ═══════════════════════════════════════════════════════════════════════════════
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
+.flutter-plugins
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
 /build/
 /coverage/
+pubspec.lock
 
 # Symbolication related
 app.*.symbols
@@ -39,7 +48,69 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# ═══════════════════════════════════════════════════════════════════════════════
+# Android
+# ═══════════════════════════════════════════════════════════════════════════════
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/.gradle/
+/android/.kotlin/
+/android/local.properties
+/android/key.properties
+/android/*.jks
+*.keystore
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# iOS / macOS
+# ═══════════════════════════════════════════════════════════════════════════════
+**/ios/Pods/
+**/macos/Pods/
+**/ios/.symlinks/
+**/macos/.symlinks/
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Python backend
+# ═══════════════════════════════════════════════════════════════════════════════
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+dist/
+*.whl
+.Python
+env/
+venv/
+.venv/
+.env
+backend/.env
+backend/venv/
+backend/__pycache__/
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ML model binaries (large files — store via Git LFS or download separately)
+# ═══════════════════════════════════════════════════════════════════════════════
+*.tflite
+*.h5
+*.pb
+*.onnx
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Secrets / credentials (NEVER commit these)
+# ═══════════════════════════════════════════════════════════════════════════════
+*.env
+.env.*
+credentials.json
+service-account*.json
+*.pem
+*.key
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Miscellaneous project files that shouldn't be in the repo
+# ═══════════════════════════════════════════════════════════════════════════════
+*.zip
+remixed-*.html

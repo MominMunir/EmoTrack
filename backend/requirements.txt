@@ -1,0 +1,11 @@
+flask==3.0.3
+flask-cors==4.0.1
+requests==2.32.3
+numpy>=1.24.0
+lime==0.2.0.1
+transformers==4.40.0
+tensorflow==2.16.1
+torch>=2.0.0
+librosa>=0.10.0
+soundfile>=0.12.0
+groq>=0.9.0

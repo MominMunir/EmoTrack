@@ -1,0 +1,40 @@
+{
+  "model": "distilbert-base-uncased",
+  "max_length": 64,
+  "class_names": [
+    "happiness",
+    "sadness",
+    "anger",
+    "fear",
+    "anxiety",
+    "surprise",
+    "love",
+    "disgust",
+    "gratitude",
+    "loneliness"
+  ],
+  "label_map": {
+    "happiness": 0,
+    "sadness": 1,
+    "anger": 2,
+    "fear": 3,
+    "anxiety": 4,
+    "surprise": 5,
+    "love": 6,
+    "disgust": 7,
+    "gratitude": 8,
+    "loneliness": 9
+  },
+  "special_token_ids": {
+    "[CLS]": 101,
+    "[SEP]": 102,
+    "[PAD]": 0,
+    "[UNK]": 100
+  },
+  "metrics": {
+    "accuracy": 0.9391,
+    "precision": 0.9406,
+    "recall": 0.9391,
+    "f1": 0.939
+  }
+}

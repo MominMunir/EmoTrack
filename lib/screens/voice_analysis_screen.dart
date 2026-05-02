@@ -13,6 +13,9 @@ import '../models/cbt_models.dart';
 import '../theme/colors.dart';
 import '../widgets/back_top_bar.dart';
 
+/// Upload + `/voice/emotion` inference; Render cold starts and ML can exceed 1 minute.
+const Duration _kVoiceEmotionRequestTimeout = Duration(seconds: 300);
+
 class VoiceAnalysisScreen extends StatefulWidget {
   const VoiceAnalysisScreen({super.key});
 
@@ -150,8 +153,11 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
       final request = http.MultipartRequest('POST', uri)
         ..files.add(await http.MultipartFile.fromPath('audio', audioPath));
 
-      final streamed = await request.send().timeout(const Duration(seconds: 60));
-      final body = await streamed.stream.bytesToString();
+      final streamed =
+          await request.send().timeout(_kVoiceEmotionRequestTimeout);
+      final body = await streamed.stream
+          .bytesToString()
+          .timeout(const Duration(seconds: 120));
 
       if (!mounted) return;
       if (streamed.statusCode == 200) {

@@ -170,6 +170,9 @@ For a backend that stays up without your PC, deploy the `backend/` directory as 
 - **Start command (example):** from `backend/`, `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 300`  
   A `Procfile` and `start.sh` are provided under `backend/` for convenience.
 - **Environment variables:** set at least `GROQ_API_KEY` (and `PORT` is usually injected by the host).
+- **Python version on Render:** Services created **on or after 2026-02-11** default to **Python 3.14.x** if you do nothing. Render does **not** use `backend/runtime.txt` (that is Heroku-style). Pin the runtime using either:
+  - **`.python-version` at the git repo root** (this repo includes one, e.g. `3.11.15`), or  
+  - the **`PYTHON_VERSION`** environment variable in the Render dashboard (must be a full version like `3.11.15`).
 - **Flutter:** point `BACKEND_BASE_URL` at your HTTPS origin, e.g. `https://your-app.onrender.com` (no trailing slash).
 
 > **Note:** This stack (PyTorch, Transformers, TensorFlow, models) is large and cold starts can be slow; pick a plan with enough RAM/CPU and a generous HTTP timeout for `/voice/emotion`.

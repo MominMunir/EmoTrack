@@ -76,17 +76,36 @@ def _transcribe_audio(audio_path: str) -> str:
   """
   Transcribe an audio file using Groq's Whisper-large-v3-turbo endpoint.
   Returns the transcript text, or an empty string if transcription fails.
+
+  The Groq Python SDK returns a ``Transcription`` model with a ``.text`` field,
+  not a plain ``str`` — older code that only handled ``str`` dropped every result.
   """
+  if not _GROQ_API_KEY:
+    app.logger.warning("GROQ_API_KEY is not set; speech-to-text is disabled.")
+    return ""
+
   try:
     client = _get_groq()
     with open(audio_path, "rb") as f:
       transcription = client.audio.transcriptions.create(
         model="whisper-large-v3-turbo",
         file=f,
-        response_format="text",
         language="en",
       )
-    return transcription.strip() if isinstance(transcription, str) else ""
+    if isinstance(transcription, str):
+      return transcription.strip()
+    text = getattr(transcription, "text", None)
+    if isinstance(text, str):
+      return text.strip()
+    if isinstance(transcription, dict):
+      raw = transcription.get("text")
+      if isinstance(raw, str):
+        return raw.strip()
+    app.logger.warning(
+      "Groq transcription returned unexpected type: %s",
+      type(transcription).__name__,
+    )
+    return ""
   except Exception as exc:
     app.logger.warning("Groq transcription failed: %s", exc)
     return ""

@@ -537,6 +537,21 @@ def select_intervention(
   )
 
 
+@app.get("/")
+def root() -> tuple[dict, int]:
+  """Service root so the public URL does not 404 when opened in a browser."""
+  return {
+    "service": "EmoTrack API",
+    "status": "ok",
+    "paths": {
+      "health": "/health",
+      "explain": "POST /explain",
+      "cbt_intervention": "POST /cbt/intervention",
+      "voice_emotion": "POST /voice/emotion",
+    },
+  }, 200
+
+
 @app.get("/health")
 def health() -> tuple[dict, int]:
   return {"status": "ok"}, 200

@@ -27,7 +27,7 @@ class CbtApiService {
             headers: const {'Content-Type': 'application/json'},
             body: jsonEncode({'text': text}),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 120));
 
       if (response.statusCode != 200) return {};
 
@@ -46,17 +46,17 @@ class CbtApiService {
   }) async {
     final uri = Uri.parse('$baseUrl/cbt/intervention');
 
-    final response = await http.post(
-      uri,
-      headers: const {
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'emotion_label': emotionLabel,
-        'intensity': intensity,
-        'user_text': userText,
-      }),
-    );
+    final response = await http
+        .post(
+          uri,
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'emotion_label': emotionLabel,
+            'intensity': intensity,
+            'user_text': userText,
+          }),
+        )
+        .timeout(const Duration(seconds: 120));
 
     if (response.statusCode != 200) {
       return null;

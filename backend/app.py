@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 import requests
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 from flask_cors import CORS
 
 
@@ -567,8 +567,114 @@ def root() -> tuple[dict, int]:
       "explain": "POST /explain",
       "cbt_intervention": "POST /cbt/intervention",
       "voice_emotion": "POST /voice/emotion",
+      "demo_ui": "GET /demo — try CBT + voice in the browser",
     },
   }, 200
+
+
+_BROWSER_DEMO_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>EmoTrack API demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto;
+           padding: 0 16px; color: #1a1a1a; }
+    h1 { font-size: 1.25rem; }
+    h2 { font-size: 1rem; margin-top: 28px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
+    label { display: block; margin-top: 10px; font-weight: 600; font-size: 0.85rem; }
+    input[type=text], textarea { width: 100%; box-sizing: border-box; padding: 8px; margin-top: 4px; }
+    button { margin-top: 12px; padding: 8px 16px; cursor: pointer; }
+    pre { background: #f4f4f4; padding: 12px; overflow: auto; font-size: 12px;
+          border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
+    .hint { font-size: 0.85rem; color: #555; margin-bottom: 16px; }
+    .err { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h1>EmoTrack API — browser demo</h1>
+  <p class="hint">
+    <strong>CBT</strong> uses your Flask server only (FreeCBT JSON + local logic). No Groq call.<br/>
+    <strong>Speech-to-text</strong> runs inside <code>POST /voice/emotion</code>: Groq Whisper transcribes the clip,
+    then wav2vec emotion runs on the server.
+  </p>
+
+  <h2>CBT — POST /cbt/intervention</h2>
+  <label>emotion_label</label>
+  <input type="text" id="cbt_emotion" value="sadness" placeholder="e.g. sadness, anxiety"/>
+  <label>intensity (0–1)</label>
+  <input type="text" id="cbt_intensity" value="0.6"/>
+  <label>user_text (optional)</label>
+  <textarea id="cbt_text" rows="3" placeholder="Short check-in text"></textarea>
+  <button type="button" id="cbt_go">Run CBT</button>
+  <pre id="cbt_out">…</pre>
+
+  <h2>Voice — POST /voice/emotion (speech-to-text + emotion)</h2>
+  <p class="hint">Upload a WAV (16 kHz mono preferred). Response includes <code>transcript</code> from Groq.</p>
+  <input type="file" id="voice_file" accept="audio/*,.wav"/>
+  <button type="button" id="voice_go">Analyze audio</button>
+  <p id="voice_status"></p>
+  <pre id="voice_out">…</pre>
+
+  <script>
+  async function runCbt() {
+    const out = document.getElementById('cbt_out');
+    out.textContent = 'Loading…';
+    try {
+      const res = await fetch('/cbt/intervention', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          emotion_label: document.getElementById('cbt_emotion').value,
+          intensity: parseFloat(document.getElementById('cbt_intensity').value) || 0,
+          user_text: document.getElementById('cbt_text').value,
+        }),
+      });
+      const data = await res.json();
+      out.textContent = JSON.stringify(data, null, 2);
+    } catch (e) {
+      out.innerHTML = '<span class="err">' + e + '</span>';
+    }
+  }
+  async function runVoice() {
+    const out = document.getElementById('voice_out');
+    const st = document.getElementById('voice_status');
+    const fileInput = document.getElementById('voice_file');
+    if (!fileInput.files.length) {
+      st.textContent = 'Choose an audio file first.';
+      return;
+    }
+    st.textContent = 'Uploading (may take minutes on cold Render)…';
+    out.textContent = '';
+    try {
+      const fd = new FormData();
+      fd.append('audio', fileInput.files[0]);
+      const res = await fetch('/voice/emotion', { method: 'POST', body: fd });
+      const text = await res.text();
+      try {
+        out.textContent = JSON.stringify(JSON.parse(text), null, 2);
+      } catch {
+        out.textContent = text;
+      }
+      st.textContent = res.ok ? 'Done.' : 'HTTP ' + res.status;
+    } catch (e) {
+      st.textContent = '';
+      out.innerHTML = '<span class="err">' + e + '</span>';
+    }
+  }
+  document.getElementById('cbt_go').onclick = runCbt;
+  document.getElementById('voice_go').onclick = runVoice;
+  </script>
+</body>
+</html>
+"""
+
+
+@app.get("/demo")
+def browser_demo() -> Response:
+  """Simple HTML forms to call POST APIs and see JSON (GET-friendly for humans)."""
+  return Response(_BROWSER_DEMO_HTML, mimetype="text/html; charset=utf-8")
 
 
 @app.get("/health")

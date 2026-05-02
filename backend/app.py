@@ -15,6 +15,44 @@ from flask_cors import CORS
 app = Flask(__name__)
 CORS(app)
 
+# Render / Railway / etc. set PORT; local dev uses 5000.
+_PORT = int(os.environ.get("PORT", "5000"))
+
+
+def _effective_client_ip() -> str:
+  """Client address when behind a reverse proxy (e.g. Render) or direct."""
+  forwarded = request.headers.get("X-Forwarded-For")
+  if forwarded:
+    return forwarded.split(",")[0].strip()
+  return (request.remote_addr or "").strip()
+
+
+def run_backend_setup() -> None:
+  """
+  One-time startup work before handling API traffic.
+  Called automatically on the first HTTP request (see _ensure_backend_setup).
+  """
+  _load_freecbt_locale()
+  app.logger.info("Backend setup finished (FreeCBT locale ready).")
+
+
+_backend_setup_state: str = "pending"  # pending | ok | failed
+
+
+@app.before_request
+def _ensure_backend_setup() -> None:
+  """Run [run_backend_setup] once per worker (Flask 3 has no before_first_request)."""
+  global _backend_setup_state
+  if _backend_setup_state != "pending":
+    return
+  try:
+    run_backend_setup()
+    _backend_setup_state = "ok"
+    app.logger.info("First request client IP: %s", _effective_client_ip())
+  except Exception:
+    app.logger.exception("Backend setup failed")
+    _backend_setup_state = "failed"
+
 # ── Groq Whisper (Speech-to-Text) ─────────────────────────────────────────────
 _GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 _groq_client: Optional[Any] = None
@@ -836,4 +874,5 @@ def voice_emotion() -> tuple[dict, int]:
 
 
 if __name__ == "__main__":
-  app.run(host="0.0.0.0", port=5000, debug=True)
+  _debug = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes")
+  app.run(host="0.0.0.0", port=_PORT, debug=_debug)

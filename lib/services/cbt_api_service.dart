@@ -9,9 +9,10 @@ class CbtApiService {
     required this.baseUrl,
   });
 
-  /// Base URL of the Flask backend, e.g.:
-  /// - Android emulator: http://10.0.2.2:5000
-  /// - iOS simulator / desktop: http://localhost:5000
+  /// Base URL of the Flask backend (scheme + host, optional port, no trailing slash).
+  ///
+  /// Prefer a single [kBackendBaseUrl] from `lib/config/backend_config.dart`,
+  /// set via `--dart-define=BACKEND_BASE_URL=...` for cloud deployments.
   final String baseUrl;
 
   /// Calls the LIME /explain endpoint and returns a map of

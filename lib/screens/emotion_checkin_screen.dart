@@ -8,14 +8,10 @@ import '../widgets/primary_button.dart';
 import '../widgets/xai_box.dart';
 import 'face_scan_screen.dart';
 import 'voice_analysis_screen.dart';
+import '../config/backend_config.dart';
 import '../models/cbt_models.dart';
 import '../services/cbt_api_service.dart';
 import 'cbt_exercise_screen.dart';
-
-// Base URL for the CBT Flask backend.
-// For a physical device on the same Wi‑Fi, use your machine's LAN IP,
-// e.g. http://192.168.0.192:5000.
-const String kCbtApiBaseUrl = 'http://192.168.0.192:5000';
 
 class EmotionCheckInScreen extends StatefulWidget {
   const EmotionCheckInScreen({super.key});
@@ -93,7 +89,7 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
   void initState() {
     super.initState();
     _cbtApi = CbtApiService(
-      baseUrl: kCbtApiBaseUrl,
+      baseUrl: kBackendBaseUrlNormalized,
     );
     _textFocusNode.addListener(_onFocusChange);
     _initTextModel();

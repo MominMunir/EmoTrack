@@ -8,13 +8,10 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../config/backend_config.dart';
 import '../models/cbt_models.dart';
 import '../theme/colors.dart';
 import '../widgets/back_top_bar.dart';
-
-// Reuse the same base URL already used by the CBT / explain endpoints.
-// Change this if the backend host differs.
-const String _kVoiceApiBase = 'http://192.168.0.192:5000';
 
 class VoiceAnalysisScreen extends StatefulWidget {
   const VoiceAnalysisScreen({super.key});
@@ -149,7 +146,7 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
       _analyzeError = null;
     });
     try {
-      final uri = Uri.parse('$_kVoiceApiBase/voice/emotion');
+      final uri = Uri.parse('$kBackendBaseUrlNormalized/voice/emotion');
       final request = http.MultipartRequest('POST', uri)
         ..files.add(await http.MultipartFile.fromPath('audio', audioPath));
 

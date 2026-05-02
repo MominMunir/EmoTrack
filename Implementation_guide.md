@@ -139,7 +139,7 @@ The backend reads:
 
 > If `GROQ_API_KEY` is **not** set, `/voice/emotion` will still run the wav2vec2 **voice emotion** and acoustic features, but transcription will silently fail and the `transcript` field will be empty.
 
-### 2.4 Run the backend server
+### 2.4 Run the backend server (local dev)
 
 From `backend/` with your environment (Conda or venv) activated:
 
@@ -147,9 +147,12 @@ From `backend/` with your environment (Conda or venv) activated:
 python app.py
 ```
 
-By default this starts Flask on:
+The dev server binds to **all interfaces** and uses:
 
-- `http://0.0.0.0:5000`
+- **Host:** `0.0.0.0`
+- **Port:** `PORT` from the environment if set (Render/Railway set this), otherwise **5000**.
+
+Optional: `FLASK_DEBUG=true` enables Flask debug mode when running `python app.py`.
 
 You can test it quickly:
 
@@ -158,7 +161,18 @@ curl http://localhost:5000/health
 # → {"status": "ok"}
 ```
 
-Make sure this port/host matches the URLs used in the Flutter app (next section).
+Make sure the **public or local URL** you put in the Flutter app (next section) matches where the API is reachable from the device (localhost vs LAN vs HTTPS).
+
+### 2.5 Deploy the backend (Render / Railway / similar)
+
+For a backend that stays up without your PC, deploy the `backend/` directory as a **web service** and run **Gunicorn** (included in `requirements.txt`), not the Flask dev server.
+
+- **Start command (example):** from `backend/`, `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 300`  
+  A `Procfile` and `start.sh` are provided under `backend/` for convenience.
+- **Environment variables:** set at least `GROQ_API_KEY` (and `PORT` is usually injected by the host).
+- **Flutter:** point `BACKEND_BASE_URL` at your HTTPS origin, e.g. `https://your-app.onrender.com` (no trailing slash).
+
+> **Note:** This stack (PyTorch, Transformers, TensorFlow, models) is large and cold starts can be slow; pick a plan with enough RAM/CPU and a generous HTTP timeout for `/voice/emotion`.
 
 ---
 
@@ -171,31 +185,25 @@ cd ..
 flutter pub get
 ```
 
-### 3.1 Configure backend base URLs in Flutter
+### 3.1 Configure the backend base URL in Flutter (no hardcoded LAN IPs)
 
-Two Dart files reference the backend:
+All HTTP calls use one place: `lib/config/backend_config.dart`, which reads **`BACKEND_BASE_URL`** from Dart compile-time defines.
 
-- `lib/screens/emotion_checkin_screen.dart`
-  - Constant: `kCbtApiBaseUrl`
-- `lib/screens/voice_analysis_screen.dart`
-  - Constant: `_kVoiceApiBase`
+**Local dev (default):** defaults to `http://127.0.0.1:5000` if you do not pass a define.
 
-On your machine, set both of these to point to wherever the Flask backend is running, for example:
+**Android emulator hitting the host machine:**
 
-```dart
-// emotion_checkin_screen.dart
-const String kCbtApiBaseUrl = 'http://192.168.0.192:5000';
-
-// voice_analysis_screen.dart
-const String _kVoiceApiBase = 'http://192.168.0.192:5000';
+```bash
+flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:5000
 ```
 
-Use:
+**Deployed backend (HTTPS):**
 
-- `http://10.0.2.2:5000` for Android emulators (maps to host `localhost`)
-- Your machine’s LAN IP (e.g. `http://192.168.x.x:5000`) for physical devices on the same Wi‑Fi
+```bash
+flutter run --dart-define=BACKEND_BASE_URL=https://your-app.onrender.com
+```
 
-Each collaborator should update these constants locally to match their setup.
+**Release / CI builds:** pass the same `--dart-define=BACKEND_BASE_URL=...` (or configure it in your IDE’s “additional run args”) so production builds never embed a private LAN IP.
 
 ### 3.2 Run the Flutter app
 
@@ -223,11 +231,9 @@ For any teammate pulling this repo from GitHub:
 3. **Get their own Groq API key** and set `GROQ_API_KEY`:
    - Create `backend/.env` with `GROQ_API_KEY=...` (recommended), or
    - Export the env var in their shell, or use `conda env config vars set GROQ_API_KEY=...` when using Conda.
-4. **Run the backend**: `python app.py`.
-5. **Update Flutter base URLs** in:
-   - `lib/screens/emotion_checkin_screen.dart` (`kCbtApiBaseUrl`)
-   - `lib/screens/voice_analysis_screen.dart` (`_kVoiceApiBase`)
-6. **Run the Flutter app**: `flutter run`.
+4. **Run the backend** locally with `python app.py`, or deploy with Gunicorn (see §2.5).
+5. **Point the Flutter app at the API** using `--dart-define=BACKEND_BASE_URL=...` (see §3.1); do not hardcode LAN IPs in source.
+6. **Run the Flutter app**: `flutter run` (add `--dart-define=...` as needed).
 
 After these steps, text + voice emotion analysis and CBT recommendations should work end‑to‑end.
 

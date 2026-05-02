@@ -1,16 +1,19 @@
 /// Public or local base URL for the Flask API (no trailing path segment).
 ///
-/// **Production / cloud:** pass at build or run time so the app is not tied to
-/// a LAN IP:
+/// **Default** points at the deployed Render API so **physical phones** work
+/// without extra flags (`127.0.0.1` on a real device is the phone itself, not
+/// your laptop — that causes "connection refused").
+///
+/// **Override when developing against a local Flask server:**
 ///
 /// ```bash
-/// flutter run --dart-define=BACKEND_BASE_URL=https://your-app.onrender.com
+/// flutter run --dart-define=BACKEND_BASE_URL=http://127.0.0.1:5000
+/// # Android emulator → host machine:
+/// flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:5000
 /// ```
-///
-/// **Local dev:** defaults to the loopback address (simulator / desktop).
 const String kBackendBaseUrl = String.fromEnvironment(
   'BACKEND_BASE_URL',
-  defaultValue: 'http://127.0.0.1:5000',
+  defaultValue: 'https://emotrack.onrender.com',
 );
 
 /// Same as [kBackendBaseUrl] with any trailing slashes removed.

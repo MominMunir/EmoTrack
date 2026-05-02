@@ -192,21 +192,23 @@ flutter pub get
 
 All HTTP calls use one place: `lib/config/backend_config.dart`, which reads **`BACKEND_BASE_URL`** from Dart compile-time defines.
 
-**Local dev (default):** defaults to `http://127.0.0.1:5000` if you do not pass a define.
+**Default (physical device friendly):** if you omit `--dart-define`, the app targets the deployed API at **`https://emotrack.onrender.com`**. That avoids `127.0.0.1`, which on a **real phone** means the phone itself (not your PC), and leads to **connection refused**.
 
-**Android emulator hitting the host machine:**
+**Local Flask on this machine:**
+
+```bash
+flutter run --dart-define=BACKEND_BASE_URL=http://127.0.0.1:5000
+```
+
+**Android emulator → host machine:**
 
 ```bash
 flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:5000
 ```
 
-**Deployed backend (HTTPS):**
+**Another deployed URL:** pass your own origin the same way.
 
-```bash
-flutter run --dart-define=BACKEND_BASE_URL=https://your-app.onrender.com
-```
-
-**Release / CI builds:** pass the same `--dart-define=BACKEND_BASE_URL=...` (or configure it in your IDE’s “additional run args”) so production builds never embed a private LAN IP.
+**Release / CI builds:** `String.fromEnvironment` bakes in at compile time — rebuild after changing defines. For a different production host, use `--dart-define=BACKEND_BASE_URL=https://...` when running `flutter build apk` / `flutter build ios`.
 
 ### 3.2 Run the Flutter app
 

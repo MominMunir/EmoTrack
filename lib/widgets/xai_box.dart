@@ -19,7 +19,7 @@ class XaiBox extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: kGradTeal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withOpacity(0.4)),
+        border: Border.all(color: kAccent3.withValues(alpha: 0.4)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

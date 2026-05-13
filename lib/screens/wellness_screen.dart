@@ -118,9 +118,9 @@ class _HeroExerciseCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: kAccent3.withOpacity(0.12),
+        color: kAccent3.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withOpacity(0.6)),
+        border: Border.all(color: kAccent3.withValues(alpha: 0.6)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -164,7 +164,7 @@ class _HeroExerciseCard extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: kAccent3.withOpacity(0.25),
+                color: kAccent3.withValues(alpha: 0.25),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: kAccent3),
               ),

@@ -9,10 +9,9 @@ class CbtApiService {
     required this.baseUrl,
   });
 
-  /// Base URL of the Flask backend (scheme + host, optional port, no trailing slash).
-  ///
-  /// Prefer a single [kBackendBaseUrl] from `lib/config/backend_config.dart`,
-  /// set via `--dart-define=BACKEND_BASE_URL=...` for cloud deployments.
+  /// Base URL of the Flask backend, e.g.:
+  /// - Android emulator: http://10.0.2.2:5000
+  /// - iOS simulator / desktop: http://localhost:5000
   final String baseUrl;
 
   /// Calls the LIME /explain endpoint and returns a map of
@@ -27,7 +26,7 @@ class CbtApiService {
             headers: const {'Content-Type': 'application/json'},
             body: jsonEncode({'text': text}),
           )
-          .timeout(const Duration(seconds: 120));
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode != 200) return {};
 
@@ -46,17 +45,17 @@ class CbtApiService {
   }) async {
     final uri = Uri.parse('$baseUrl/cbt/intervention');
 
-    final response = await http
-        .post(
-          uri,
-          headers: const {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'emotion_label': emotionLabel,
-            'intensity': intensity,
-            'user_text': userText,
-          }),
-        )
-        .timeout(const Duration(seconds: 120));
+    final response = await http.post(
+      uri,
+      headers: const {
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'emotion_label': emotionLabel,
+        'intensity': intensity,
+        'user_text': userText,
+      }),
+    );
 
     if (response.statusCode != 200) {
       return null;

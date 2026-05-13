@@ -93,7 +93,7 @@ class _ProfileHero extends StatelessWidget {
             gradient: kGradPrimary,
             boxShadow: [
               BoxShadow(
-                color: kAccent.withOpacity(0.35),
+                color: kAccent.withValues(alpha: 0.35),
                 blurRadius: 20,
                 offset: const Offset(0, 8),
               ),

@@ -1,113 +1,132 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from dotenv import load_dotenv
+
 import numpy as np
+
+_BACKEND_DIR = Path(__file__).resolve().parent
+load_dotenv(_BACKEND_DIR / ".env")
 import requests
-from flask import Flask, Response, jsonify, request
+from flask import Flask, jsonify, request
 from flask_cors import CORS
+
+# Groq Whisper — for private/testing repos only; prefer env on shared hosts.
+# Set ``GROQ_API_KEY`` in the environment to override (e.g. Render).
+_GROQ_API_KEY_INLINE = ""
+
+
+def _groq_api_key() -> str:
+  env = (os.getenv("GROQ_API_KEY") or "").strip().strip('"').strip("'")
+  if env:
+    return env
+  return (_GROQ_API_KEY_INLINE or "").strip().strip('"').strip("'")
 
 
 app = Flask(__name__)
 CORS(app)
 
-# Render / Railway / etc. set PORT; local dev uses 5000.
-_PORT = int(os.environ.get("PORT", "5000"))
-
-
-def _effective_client_ip() -> str:
-  """Client address when behind a reverse proxy (e.g. Render) or direct."""
-  forwarded = request.headers.get("X-Forwarded-For")
-  if forwarded:
-    return forwarded.split(",")[0].strip()
-  return (request.remote_addr or "").strip()
-
-
-def run_backend_setup() -> None:
-  """
-  One-time startup work before handling API traffic.
-  Called automatically on the first HTTP request (see _ensure_backend_setup).
-  """
-  _load_freecbt_locale()
-  app.logger.info("Backend setup finished (FreeCBT locale ready).")
-
-
-_backend_setup_state: str = "pending"  # pending | ok | failed
-
-
-@app.before_request
-def _ensure_backend_setup() -> None:
-  """Run [run_backend_setup] once per worker (Flask 3 has no before_first_request)."""
-  global _backend_setup_state
-  if _backend_setup_state != "pending":
-    return
-  try:
-    run_backend_setup()
-    _backend_setup_state = "ok"
-    app.logger.info("First request client IP: %s", _effective_client_ip())
-  except Exception:
-    app.logger.exception("Backend setup failed")
-    _backend_setup_state = "failed"
-
 # ── Groq Whisper (Speech-to-Text) ─────────────────────────────────────────────
-_GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 _groq_client: Optional[Any] = None
 
 
 def _get_groq():
   """
   Lazily initialise the Groq client (only imported when first called).
-  Requires GROQ_API_KEY to be set in the environment.
+  Requires ``GROQ_API_KEY`` env var or ``_GROQ_API_KEY_INLINE`` in this module.
   """
   global _groq_client
   if _groq_client is None:
-    if not _GROQ_API_KEY:
-      raise RuntimeError("GROQ_API_KEY environment variable is not set")
+    key = _groq_api_key()
+    if not key:
+      raise RuntimeError(
+        "Groq API key missing: set GROQ_API_KEY or _GROQ_API_KEY_INLINE in app.py",
+      )
     from groq import Groq
-    _groq_client = Groq(api_key=_GROQ_API_KEY)
+    _groq_client = Groq(api_key=key)
   return _groq_client
+
+
+def _groq_transcription_to_text(transcription: Any) -> str:
+  """Normalize Groq SDK responses (str, model with ``.text``, dict, model_dump)."""
+  if transcription is None:
+    return ""
+  if isinstance(transcription, str):
+    return transcription.strip()
+  text = getattr(transcription, "text", None)
+  if isinstance(text, str) and text.strip():
+    return text.strip()
+  model_dump = getattr(transcription, "model_dump", None)
+  if callable(model_dump):
+    try:
+      data = model_dump()
+      if isinstance(data, dict):
+        t = data.get("text")
+        if isinstance(t, str):
+          return t.strip()
+    except Exception:
+      pass
+  if isinstance(transcription, dict):
+    raw = transcription.get("text")
+    if isinstance(raw, str):
+      return raw.strip()
+  return ""
 
 
 def _transcribe_audio(audio_path: str) -> str:
   """
   Transcribe an audio file using Groq's Whisper-large-v3-turbo endpoint.
   Returns the transcript text, or an empty string if transcription fails.
-
-  The Groq Python SDK returns a ``Transcription`` model with a ``.text`` field,
-  not a plain ``str`` — older code that only handled ``str`` dropped every result.
   """
-  if not _GROQ_API_KEY:
+  if not _groq_api_key():
     app.logger.warning("GROQ_API_KEY is not set; speech-to-text is disabled.")
+    return ""
+
+  path = Path(audio_path)
+  try:
+    audio_bytes = path.read_bytes()
+  except OSError as exc:
+    app.logger.warning("Could not read audio for transcription: %s", exc)
+    return ""
+
+  if len(audio_bytes) < 256:
+    app.logger.warning("Audio too short for transcription (%s bytes).", len(audio_bytes))
     return ""
 
   try:
     client = _get_groq()
-    with open(audio_path, "rb") as f:
+    name = path.name or "audio.wav"
+    if "." not in name:
+      name = f"{name}.wav"
+
+    try:
       transcription = client.audio.transcriptions.create(
         model="whisper-large-v3-turbo",
-        file=f,
+        file=(name, BytesIO(audio_bytes)),
         language="en",
       )
-    if isinstance(transcription, str):
-      return transcription.strip()
-    text = getattr(transcription, "text", None)
-    if isinstance(text, str):
-      return text.strip()
-    if isinstance(transcription, dict):
-      raw = transcription.get("text")
-      if isinstance(raw, str):
-        return raw.strip()
-    app.logger.warning(
-      "Groq transcription returned unexpected type: %s",
-      type(transcription).__name__,
-    )
-    return ""
+    except Exception:
+      with open(audio_path, "rb") as fh:
+        transcription = client.audio.transcriptions.create(
+          model="whisper-large-v3-turbo",
+          file=fh,
+          language="en",
+        )
+    out = _groq_transcription_to_text(transcription)
+    if not out:
+      app.logger.warning(
+        "Groq returned empty transcript (type=%s).",
+        type(transcription).__name__,
+      )
+    return out
   except Exception as exc:
-    app.logger.warning("Groq transcription failed: %s", exc)
+    app.logger.warning("Groq transcription failed: %s", exc, exc_info=True)
     return ""
 
 # ── XAI / LIME ────────────────────────────────────────────────────────────────
@@ -556,127 +575,6 @@ def select_intervention(
   )
 
 
-@app.get("/")
-def root() -> tuple[dict, int]:
-  """Service root so the public URL does not 404 when opened in a browser."""
-  return {
-    "service": "EmoTrack API",
-    "status": "ok",
-    "paths": {
-      "health": "/health",
-      "explain": "POST /explain",
-      "cbt_intervention": "POST /cbt/intervention",
-      "voice_emotion": "POST /voice/emotion",
-      "demo_ui": "GET /demo — try CBT + voice in the browser",
-    },
-  }, 200
-
-
-_BROWSER_DEMO_HTML = """<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>EmoTrack API demo</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto;
-           padding: 0 16px; color: #1a1a1a; }
-    h1 { font-size: 1.25rem; }
-    h2 { font-size: 1rem; margin-top: 28px; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
-    label { display: block; margin-top: 10px; font-weight: 600; font-size: 0.85rem; }
-    input[type=text], textarea { width: 100%; box-sizing: border-box; padding: 8px; margin-top: 4px; }
-    button { margin-top: 12px; padding: 8px 16px; cursor: pointer; }
-    pre { background: #f4f4f4; padding: 12px; overflow: auto; font-size: 12px;
-          border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
-    .hint { font-size: 0.85rem; color: #555; margin-bottom: 16px; }
-    .err { color: #b00020; }
-  </style>
-</head>
-<body>
-  <h1>EmoTrack API — browser demo</h1>
-  <p class="hint">
-    <strong>CBT</strong> uses your Flask server only (FreeCBT JSON + local logic). No Groq call.<br/>
-    <strong>Speech-to-text</strong> runs inside <code>POST /voice/emotion</code>: Groq Whisper transcribes the clip,
-    then wav2vec emotion runs on the server.
-  </p>
-
-  <h2>CBT — POST /cbt/intervention</h2>
-  <label>emotion_label</label>
-  <input type="text" id="cbt_emotion" value="sadness" placeholder="e.g. sadness, anxiety"/>
-  <label>intensity (0–1)</label>
-  <input type="text" id="cbt_intensity" value="0.6"/>
-  <label>user_text (optional)</label>
-  <textarea id="cbt_text" rows="3" placeholder="Short check-in text"></textarea>
-  <button type="button" id="cbt_go">Run CBT</button>
-  <pre id="cbt_out">…</pre>
-
-  <h2>Voice — POST /voice/emotion (speech-to-text + emotion)</h2>
-  <p class="hint">Upload a WAV (16 kHz mono preferred). Response includes <code>transcript</code> from Groq.</p>
-  <input type="file" id="voice_file" accept="audio/*,.wav"/>
-  <button type="button" id="voice_go">Analyze audio</button>
-  <p id="voice_status"></p>
-  <pre id="voice_out">…</pre>
-
-  <script>
-  async function runCbt() {
-    const out = document.getElementById('cbt_out');
-    out.textContent = 'Loading…';
-    try {
-      const res = await fetch('/cbt/intervention', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          emotion_label: document.getElementById('cbt_emotion').value,
-          intensity: parseFloat(document.getElementById('cbt_intensity').value) || 0,
-          user_text: document.getElementById('cbt_text').value,
-        }),
-      });
-      const data = await res.json();
-      out.textContent = JSON.stringify(data, null, 2);
-    } catch (e) {
-      out.innerHTML = '<span class="err">' + e + '</span>';
-    }
-  }
-  async function runVoice() {
-    const out = document.getElementById('voice_out');
-    const st = document.getElementById('voice_status');
-    const fileInput = document.getElementById('voice_file');
-    if (!fileInput.files.length) {
-      st.textContent = 'Choose an audio file first.';
-      return;
-    }
-    st.textContent = 'Uploading (may take minutes on cold Render)…';
-    out.textContent = '';
-    try {
-      const fd = new FormData();
-      fd.append('audio', fileInput.files[0]);
-      const res = await fetch('/voice/emotion', { method: 'POST', body: fd });
-      const text = await res.text();
-      try {
-        out.textContent = JSON.stringify(JSON.parse(text), null, 2);
-      } catch {
-        out.textContent = text;
-      }
-      st.textContent = res.ok ? 'Done.' : 'HTTP ' + res.status;
-    } catch (e) {
-      st.textContent = '';
-      out.innerHTML = '<span class="err">' + e + '</span>';
-    }
-  }
-  document.getElementById('cbt_go').onclick = runCbt;
-  document.getElementById('voice_go').onclick = runVoice;
-  </script>
-</body>
-</html>
-"""
-
-
-@app.get("/demo")
-def browser_demo() -> Response:
-  """Simple HTML forms to call POST APIs and see JSON (GET-friendly for humans)."""
-  return Response(_BROWSER_DEMO_HTML, mimetype="text/html; charset=utf-8")
-
-
 @app.get("/health")
 def health() -> tuple[dict, int]:
   return {"status": "ok"}, 200
@@ -1014,5 +912,4 @@ def voice_emotion() -> tuple[dict, int]:
 
 
 if __name__ == "__main__":
-  _debug = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes")
-  app.run(host="0.0.0.0", port=_PORT, debug=_debug)
+  app.run(host="0.0.0.0", port=5000, debug=True)

@@ -91,7 +91,7 @@ class _FusedResultHero extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent.withOpacity(0.25)),
+        border: Border.all(color: kAccent.withValues(alpha: 0.25)),
         gradient: const LinearGradient(
           colors: [Color(0xFF1A1D2E), Color(0xFF1E1626)],
           begin: Alignment.topLeft,
@@ -110,7 +110,7 @@ class _FusedResultHero extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    kAccent.withOpacity(0.4),
+                    kAccent.withValues(alpha: 0.4),
                     Colors.transparent,
                   ],
                 ),
@@ -214,9 +214,9 @@ class _SignalPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.16),
+        color: color.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(50),
-        border: Border.all(color: color.withOpacity(0.7)),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
       ),
       child: Text(
         label,
@@ -316,7 +316,7 @@ class _SignalWeightRow extends StatelessWidget {
                           borderRadius: BorderRadius.circular(999),
                           gradient: LinearGradient(
                             colors: [
-                              color.withOpacity(0.3),
+                              color.withValues(alpha: 0.3),
                               color,
                             ],
                             begin: Alignment.centerLeft,
@@ -355,9 +355,9 @@ class _DiscrepancyNoticeCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: kAccent4.withOpacity(0.12),
+        color: kAccent4.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent4.withOpacity(0.8)),
+        border: Border.all(color: kAccent4.withValues(alpha: 0.8)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -82,7 +82,7 @@ class AcousticFeatures {
 
   /// Human-readable speech-rate label.
   String get speechRateLabel {
-    if (speechRateWpm != null) return '${speechRateWpm} wpm';
+    if (speechRateWpm != null) return '$speechRateWpm wpm';
     if (speechRateNorm < 0.33) return 'Slow';
     if (speechRateNorm < 0.66) return 'Moderate';
     return 'Fast';
@@ -140,6 +140,51 @@ class VoiceEmotionResult {
       emotion.isEmpty ? 'Unknown' : emotion[0].toUpperCase() + emotion.substring(1);
 }
 
+/// On-device facial emotion output from the ONNX model.
+/// Label set follows FER-style classes:
+/// angry | disgust | fear | happy | neutral | sad | surprise
+class FacialEmotionResult {
+  final String emotion;
+  final double confidence;
+  final Map<String, double> allScores;
+  final DateTime capturedAt;
+
+  const FacialEmotionResult({
+    required this.emotion,
+    required this.confidence,
+    required this.allScores,
+    required this.capturedAt,
+  });
+
+  bool get hasScores => allScores.isNotEmpty;
+
+  String get displayLabel =>
+      emotion.isEmpty ? 'Unknown' : emotion[0].toUpperCase() + emotion.substring(1);
+
+  /// Maps 7-class vision labels into the broader app taxonomy used by CBT/text.
+  /// This keeps visual and text models interoperable despite different class sets.
+  String get normalizedAppLabel {
+    switch (emotion.toLowerCase()) {
+      case 'happy':
+        return 'happiness';
+      case 'sad':
+        return 'sadness';
+      case 'angry':
+        return 'anger';
+      case 'neutral':
+        return 'calm';
+      case 'fear':
+        return 'fear';
+      case 'disgust':
+        return 'disgust';
+      case 'surprise':
+        return 'surprise';
+      default:
+        return emotion.toLowerCase();
+    }
+  }
+}
+
 
 class CbtIntervention {
   final String id;
@@ -184,5 +229,30 @@ class CbtIntervention {
       'emotion_target': emotionTarget,
     };
   }
+}
+
+enum CrisisRiskLevel { low, moderate, high, critical }
+
+class CrisisAssessment {
+  const CrisisAssessment({
+    required this.level,
+    required this.score,
+    required this.contributors,
+    required this.shouldShowReferral,
+    required this.shouldEscalateImmediately,
+  });
+
+  final CrisisRiskLevel level;
+  final double score;
+  final List<String> contributors;
+  final bool shouldShowReferral;
+  final bool shouldEscalateImmediately;
+
+  String get levelLabel => switch (level) {
+        CrisisRiskLevel.low => 'Low',
+        CrisisRiskLevel.moderate => 'Moderate',
+        CrisisRiskLevel.high => 'High',
+        CrisisRiskLevel.critical => 'Critical',
+      };
 }
 

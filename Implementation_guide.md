@@ -8,7 +8,7 @@ This guide explains how to:
 - **Run the Flask backend**
 - **Configure your own Groq API key (Whisper speech‑to‑text)**
 
-> Note: API keys and local environment files are **not committed** to git. Each collaborator must create their own `.env` with their Groq key.
+> Note: Prefer **environment variables** (`GROQ_API_KEY`) on shared or production hosts. For a **private** repo you may set `_GROQ_API_KEY_INLINE` in `backend/app.py` instead (never commit real keys to a **public** repo).
 
 ---
 
@@ -100,46 +100,21 @@ This pulls in Flask, TensorFlow Lite, transformers, PyTorch, librosa, and the Gr
 The backend uses **Groq Whisper (whisper-large-v3-turbo)** for speech‑to‑text in `/voice/emotion`.
 
 1. Create (or log in to) your [Groq](https://console.groq.com/) account and generate an API key.
-2. In `backend/`, create a file named `.env` (this file is gitignored):
 
-   ```bash
-   cd backend
-   echo GROQ_API_KEY=sk_your_key_here > .env
-   ```
-
-   **Windows (PowerShell):**
+2. **Recommended (any machine / Render):** set environment variable **`GROQ_API_KEY`** (shell, Conda env vars, or your host’s dashboard). This overrides the inline fallback below.
 
    ```powershell
-   cd backend
-   "GROQ_API_KEY=sk_your_key_here" | Out-File -FilePath .env -Encoding utf8
+   # Windows (PowerShell, session only)
+   $env:GROQ_API_KEY = "gsk_your_key_here"
    ```
 
-3. Alternatively, set the variable in your shell (session-only unless you add to profile):
+3. **Private repo only:** in `backend/app.py`, set **`_GROQ_API_KEY_INLINE = "gsk_..."`**. Leave empty if you rely on the env var.
 
-   ```bash
-   # Windows (PowerShell)
-   $env:GROQ_API_KEY = "sk_your_key_here"
+The backend uses **`GROQ_API_KEY`** from the environment if set; otherwise **`_GROQ_API_KEY_INLINE`** in `app.py`.
 
-   # macOS / Linux
-   export GROQ_API_KEY="sk_your_key_here"
-   ```
+> If neither is set, `/voice/emotion` still runs wav2vec2 **voice emotion** and acoustic features, but transcription is disabled and **`transcript`** stays empty.
 
-   With **Conda**, you can set it only when the env is active:
-
-   ```bash
-   conda activate emotrack
-   conda env config vars set GROQ_API_KEY=sk_your_key_here
-   conda deactivate
-   conda activate emotrack   # variable is now set in this env
-   ```
-
-The backend reads:
-
-- `GROQ_API_KEY` → used in `backend/app.py` to initialise the Groq client.
-
-> If `GROQ_API_KEY` is **not** set, `/voice/emotion` will still run the wav2vec2 **voice emotion** and acoustic features, but transcription will silently fail and the `transcript` field will be empty.
-
-### 2.4 Run the backend server (local dev)
+### 2.4 Run the backend server
 
 From `backend/` with your environment (Conda or venv) activated:
 
@@ -147,12 +122,9 @@ From `backend/` with your environment (Conda or venv) activated:
 python app.py
 ```
 
-The dev server binds to **all interfaces** and uses:
+By default this starts Flask on:
 
-- **Host:** `0.0.0.0`
-- **Port:** `PORT` from the environment if set (Render/Railway set this), otherwise **5000**.
-
-Optional: `FLASK_DEBUG=true` enables Flask debug mode when running `python app.py`.
+- `http://0.0.0.0:5000`
 
 You can test it quickly:
 
@@ -161,21 +133,7 @@ curl http://localhost:5000/health
 # → {"status": "ok"}
 ```
 
-Make sure the **public or local URL** you put in the Flutter app (next section) matches where the API is reachable from the device (localhost vs LAN vs HTTPS).
-
-### 2.5 Deploy the backend (Render / Railway / similar)
-
-For a backend that stays up without your PC, deploy the `backend/` directory as a **web service** and run **Gunicorn** (included in `requirements.txt`), not the Flask dev server.
-
-- **Start command (example):** from `backend/`, `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 300`  
-  A `Procfile` and `start.sh` are provided under `backend/` for convenience.
-- **Environment variables:** set at least `GROQ_API_KEY` (and `PORT` is usually injected by the host).
-- **Python version on Render:** Services created **on or after 2026-02-11** default to **Python 3.14.x** if you do nothing. Render does **not** use `backend/runtime.txt` (that is Heroku-style). Pin the runtime using either:
-  - **`.python-version` at the git repo root** (this repo includes one, e.g. `3.11.15`), or  
-  - the **`PYTHON_VERSION`** environment variable in the Render dashboard (must be a full version like `3.11.15`).
-- **Flutter:** point `BACKEND_BASE_URL` at your HTTPS origin, e.g. `https://your-app.onrender.com` (no trailing slash).
-
-> **Note:** This stack (PyTorch, Transformers, TensorFlow, models) is large and cold starts can be slow; pick a plan with enough RAM/CPU and a generous HTTP timeout for `/voice/emotion`.
+Make sure this port/host matches the URLs used in the Flutter app (next section).
 
 ---
 
@@ -188,27 +146,31 @@ cd ..
 flutter pub get
 ```
 
-### 3.1 Configure the backend base URL in Flutter (no hardcoded LAN IPs)
+### 3.1 Configure backend base URLs in Flutter
 
-All HTTP calls use one place: `lib/config/backend_config.dart`, which reads **`BACKEND_BASE_URL`** from Dart compile-time defines.
+Two Dart files reference the backend:
 
-**Default (physical device friendly):** if you omit `--dart-define`, the app targets the deployed API at **`https://emotrack.onrender.com`**. That avoids `127.0.0.1`, which on a **real phone** means the phone itself (not your PC), and leads to **connection refused**.
+- `lib/screens/emotion_checkin_screen.dart`
+  - Constant: `kCbtApiBaseUrl`
+- `lib/screens/voice_analysis_screen.dart`
+  - Constant: `_kVoiceApiBase`
 
-**Local Flask on this machine:**
+On your machine, set both of these to point to wherever the Flask backend is running, for example:
 
-```bash
-flutter run --dart-define=BACKEND_BASE_URL=http://127.0.0.1:5000
+```dart
+// emotion_checkin_screen.dart
+const String kCbtApiBaseUrl = 'http://192.168.0.192:5000';
+
+// voice_analysis_screen.dart
+const String _kVoiceApiBase = 'http://192.168.0.192:5000';
 ```
 
-**Android emulator → host machine:**
+Use:
 
-```bash
-flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:5000
-```
+- `http://10.0.2.2:5000` for Android emulators (maps to host `localhost`)
+- Your machine’s LAN IP (e.g. `http://192.168.x.x:5000`) for physical devices on the same Wi‑Fi
 
-**Another deployed URL:** pass your own origin the same way.
-
-**Release / CI builds:** `String.fromEnvironment` bakes in at compile time — rebuild after changing defines. For a different production host, use `--dart-define=BACKEND_BASE_URL=https://...` when running `flutter build apk` / `flutter build ios`.
+Each collaborator should update these constants locally to match their setup.
 
 ### 3.2 Run the Flutter app
 
@@ -233,12 +195,12 @@ For any teammate pulling this repo from GitHub:
 2. **Set up the backend** (choose one):
    - **Conda:** `cd backend` → `conda create -n emotrack python=3.10 -y` → `conda activate emotrack` → `pip install -r requirements.txt`
    - **venv:** `cd backend` → `python -m venv .venv` → activate (`.venv\Scripts\Activate.ps1` or `source .venv/bin/activate`) → `pip install -r requirements.txt`
-3. **Get their own Groq API key** and set `GROQ_API_KEY`:
-   - Create `backend/.env` with `GROQ_API_KEY=...` (recommended), or
-   - Export the env var in their shell, or use `conda env config vars set GROQ_API_KEY=...` when using Conda.
-4. **Run the backend** locally with `python app.py`, or deploy with Gunicorn (see §2.5).
-5. **Point the Flutter app at the API** using `--dart-define=BACKEND_BASE_URL=...` (see §3.1); do not hardcode LAN IPs in source.
-6. **Run the Flutter app**: `flutter run` (add `--dart-define=...` as needed).
+3. **Get their own Groq API key** — set **`GROQ_API_KEY`** in the shell / Conda / host dashboard, or for a **private** repo only set **`_GROQ_API_KEY_INLINE`** in `backend/app.py`.
+4. **Run the backend**: `python app.py`.
+5. **Update Flutter base URLs** in:
+   - `lib/screens/emotion_checkin_screen.dart` (`kCbtApiBaseUrl`)
+   - `lib/screens/voice_analysis_screen.dart` (`_kVoiceApiBase`)
+6. **Run the Flutter app**: `flutter run`.
 
 After these steps, text + voice emotion analysis and CBT recommendations should work end‑to‑end.
 
@@ -252,6 +214,6 @@ After these steps, text + voice emotion analysis and CBT recommendations should 
   - Conda envs are typically outside the repo; never commit them.
   - Large model binaries (`*.tflite`, `*.pt`, etc.)
   - IDE and build artifacts
-- **Never commit your Groq API key or other credentials** into source files or tracked config.
+- **Never commit keys** to a **public** repo. Environment variables are safest; `_GROQ_API_KEY_INLINE` in `app.py` is only acceptable for **private** testing.
 
 If a key is ever accidentally committed, **rotate it immediately** in the provider dashboard and push a commit removing the secret from the code.

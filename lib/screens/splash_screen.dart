@@ -53,7 +53,7 @@ class _SplashScreenState extends State<SplashScreen>
                   center: const Alignment(0, -0.3),
                   radius: 0.9,
                   colors: [
-                    kAccent.withOpacity(0.25),
+                    kAccent.withValues(alpha: 0.25),
                     Colors.transparent,
                   ],
                 ),
@@ -76,7 +76,7 @@ class _SplashScreenState extends State<SplashScreen>
                           height: 140,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: kAccent.withOpacity(0.18),
+                            color: kAccent.withValues(alpha: 0.18),
                           ),
                         ),
                       ),

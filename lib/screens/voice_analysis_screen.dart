@@ -8,13 +8,14 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
-import '../config/backend_config.dart';
 import '../models/cbt_models.dart';
 import '../theme/colors.dart';
 import '../widgets/back_top_bar.dart';
+import '../config/api_config.dart';
+import '../services/emotion_state_service.dart';
 
-/// Upload + `/voice/emotion` inference; Render cold starts and ML can exceed 1 minute.
-const Duration _kVoiceEmotionRequestTimeout = Duration(seconds: 300);
+// Reuse the centralized base URL from config/api_config.dart
+final String _kVoiceApiBase = kApiBaseUrl;
 
 class VoiceAnalysisScreen extends StatefulWidget {
   const VoiceAnalysisScreen({super.key});
@@ -149,15 +150,12 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
       _analyzeError = null;
     });
     try {
-      final uri = Uri.parse('$kBackendBaseUrlNormalized/voice/emotion');
+      final uri = Uri.parse('$_kVoiceApiBase/voice/emotion');
       final request = http.MultipartRequest('POST', uri)
         ..files.add(await http.MultipartFile.fromPath('audio', audioPath));
 
-      final streamed =
-          await request.send().timeout(_kVoiceEmotionRequestTimeout);
-      final body = await streamed.stream
-          .bytesToString()
-          .timeout(const Duration(seconds: 120));
+      final streamed = await request.send().timeout(const Duration(seconds: 60));
+      final body = await streamed.stream.bytesToString();
 
       if (!mounted) return;
       if (streamed.statusCode == 200) {
@@ -166,6 +164,7 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
           _voiceResult = VoiceEmotionResult.fromJson(decoded);
           _isAnalyzing = false;
         });
+        EmotionStateService.instance.captureVoiceEmotion(_voiceResult!);
       } else {
         final msg = (jsonDecode(body) as Map?)?['error'] ?? 'Server error ${streamed.statusCode}';
         setState(() {
@@ -594,7 +593,7 @@ class _EmotionResultCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: kSurface2,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.5)),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -680,7 +679,7 @@ class _VocalInsightBox extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: kGradTeal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withOpacity(0.4)),
+        border: Border.all(color: kAccent3.withValues(alpha: 0.4)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -734,7 +733,7 @@ class _UseResultButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: kAccent.withOpacity(0.4),
+              color: kAccent.withValues(alpha: 0.4),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
@@ -772,7 +771,7 @@ class _ErrorBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: kSurface2,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kDanger.withOpacity(0.5)),
+        border: Border.all(color: kDanger.withValues(alpha: 0.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -931,7 +930,7 @@ class _RecordStopButton extends StatelessWidget {
             gradient: kGradPrimary,
             boxShadow: [
               BoxShadow(
-                color: kAccent.withOpacity(0.5),
+                color: kAccent.withValues(alpha: 0.5),
                 blurRadius: 24,
                 spreadRadius: 2,
               ),
@@ -1123,7 +1122,7 @@ class _XaiBoxVocalInsights extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: kGradTeal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withOpacity(0.4)),
+        border: Border.all(color: kAccent3.withValues(alpha: 0.4)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

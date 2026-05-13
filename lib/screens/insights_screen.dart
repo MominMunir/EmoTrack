@@ -197,7 +197,7 @@ class _WellnessScoreCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(4),
                         gradient: LinearGradient(
                           colors: [
-                            kAccent3.withOpacity(0.5),
+                            kAccent3.withValues(alpha: 0.5),
                             kAccent3,
                           ],
                           begin: Alignment.bottomCenter,
@@ -253,9 +253,9 @@ class _EmotionDistributionCard extends StatelessWidget {
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: e.$2.withOpacity(0.14),
+              color: e.$2.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(50),
-              border: Border.all(color: e.$2.withOpacity(0.5)),
+              border: Border.all(color: e.$2.withValues(alpha: 0.5)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -296,9 +296,9 @@ class _PredictiveForecastCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: kAccent3.withOpacity(0.12),
+        color: kAccent3.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withOpacity(0.4)),
+        border: Border.all(color: kAccent3.withValues(alpha: 0.4)),
       ),
       child: Text(
         'Based on your patterns this week, your emotional baseline is likely to stay stable. A slight dip may occur mid-week—consider scheduling a short check-in on Wednesday.',
@@ -384,7 +384,7 @@ class _TriggersCard extends StatelessWidget {
               ),
               if (showDivider) const SizedBox(height: 14),
               if (showDivider)
-                Divider(height: 1, color: kBorder.withOpacity(0.8)),
+                Divider(height: 1, color: kBorder.withValues(alpha: 0.8)),
               if (showDivider) const SizedBox(height: 14),
             ],
           );

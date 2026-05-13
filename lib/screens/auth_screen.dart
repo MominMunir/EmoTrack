@@ -106,10 +106,11 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   TextButton(
                     onPressed: () async {
+                      final navigator = Navigator.of(context);
                       final prefs = await SharedPreferences.getInstance();
                       await prefs.setString('user_name', 'there');
                       if (!mounted) return;
-                      Navigator.of(context).pushReplacement(
+                      navigator.pushReplacement(
                         MaterialPageRoute(
                           builder: (_) => const HomeScreen(),
                         ),

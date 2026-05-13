@@ -25,7 +25,7 @@ class PhoneShell extends StatelessWidget {
         color: const Color(0xFF0A0B10),
         borderRadius: BorderRadius.circular(44),
         border: Border.all(
-          color: Colors.white.withOpacity(0.12),
+          color: Colors.white.withValues(alpha: 0.12),
           width: 2,
         ),
         boxShadow: const [

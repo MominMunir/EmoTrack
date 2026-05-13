@@ -93,7 +93,7 @@ class _CameraPreview extends StatelessWidget {
               decoration: BoxDecoration(
                 color: kSurface3,
                 borderRadius: BorderRadius.circular(50),
-                border: Border.all(color: kAccent.withOpacity(0.5)),
+                border: Border.all(color: kAccent.withValues(alpha: 0.5)),
               ),
               child: Text(
                 '👁  Gaze: Centre',
@@ -115,7 +115,7 @@ class _CameraPreview extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: kSurface3,
                   borderRadius: BorderRadius.circular(50),
-                  border: Border.all(color: kAccent3.withOpacity(0.5)),
+                  border: Border.all(color: kAccent3.withValues(alpha: 0.5)),
                 ),
                 child: Text(
                   'Head pose detected · ±3° tilt',
@@ -166,7 +166,7 @@ class _GazeDirectionGrid extends StatelessWidget {
         final isCentre = index == 4;
         return Container(
           decoration: BoxDecoration(
-            color: isCentre ? kAccent3.withOpacity(0.18) : kSurface2,
+            color: isCentre ? kAccent3.withValues(alpha: 0.18) : kSurface2,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isCentre ? kAccent3 : kBorder,
@@ -261,9 +261,9 @@ class _ValueBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.18),
+        color: color.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(50),
-        border: Border.all(color: color.withOpacity(0.7)),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
       ),
       child: Text(
         label,

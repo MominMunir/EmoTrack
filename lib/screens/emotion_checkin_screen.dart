@@ -8,10 +8,16 @@ import '../widgets/primary_button.dart';
 import '../widgets/xai_box.dart';
 import 'face_scan_screen.dart';
 import 'voice_analysis_screen.dart';
-import '../config/backend_config.dart';
+import 'crisis_screen.dart';
 import '../models/cbt_models.dart';
 import '../services/cbt_api_service.dart';
+import '../services/emotion_state_service.dart';
+import '../services/crisis_detection_service.dart';
 import 'cbt_exercise_screen.dart';
+import '../config/api_config.dart';
+
+// Use the centralized kApiBaseUrl from config/api_config.dart
+final String kCbtApiBaseUrl = kApiBaseUrl;
 
 class EmotionCheckInScreen extends StatefulWidget {
   const EmotionCheckInScreen({super.key});
@@ -39,6 +45,7 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
 
   // Voice emotion result (populated when user comes back from VoiceAnalysisScreen)
   VoiceEmotionResult? _voiceEmotionResult;
+  FacialEmotionResult? _facialEmotionResult;
 
   // Explainability + CBT state
   List<String> _xaiKeywords = [];
@@ -46,6 +53,9 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
   bool _isLoadingExplanation = false;
   CbtIntervention? _recommendedIntervention;
   CbtIntervention? _localAlternativeIntervention;
+  final CrisisDetectionService _crisisDetector = const CrisisDetectionService();
+  CrisisAssessment? _crisisAssessment;
+  bool _hasAutoEscalatedThisSession = false;
   late final CbtApiService _cbtApi;
   String? _cbtApiError;
 
@@ -78,6 +88,7 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
       });
       _updateTextExplainability(result.transcript, textResult);
       _updateRecommendedIntervention();
+      _updateCrisisAssessment();
     } catch (_) {
       if (mounted) setState(() => _isRunningTextInference = false);
     }
@@ -89,7 +100,7 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
   void initState() {
     super.initState();
     _cbtApi = CbtApiService(
-      baseUrl: kBackendBaseUrlNormalized,
+      baseUrl: kCbtApiBaseUrl,
     );
     _textFocusNode.addListener(_onFocusChange);
     _initTextModel();
@@ -437,13 +448,13 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
         color: kSurface2,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: hasFocus ? kAccent.withOpacity(0.6) : kBorder,
+          color: hasFocus ? kAccent.withValues(alpha: 0.6) : kBorder,
           width: hasFocus ? 1.8 : 1.5,
         ),
         boxShadow: hasFocus
             ? [
                 BoxShadow(
-                  color: kAccent.withOpacity(0.15),
+                  color: kAccent.withValues(alpha: 0.15),
                   blurRadius: 16,
                   spreadRadius: 0,
                 ),
@@ -526,7 +537,7 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
               decoration: BoxDecoration(
                 color: kSurface3,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: kAccent3.withOpacity(0.5)),
+                border: Border.all(color: kAccent3.withValues(alpha: 0.5)),
               ),
               child: Row(
                 children: [
@@ -695,6 +706,34 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
             ],
           ),
           const SizedBox(height: 14),
+          if (_facialEmotionResult != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: kSurface3,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: kAccent3.withValues(alpha: 0.5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded, color: kAccent3, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Detected: ${_facialEmotionResult!.displayLabel} '
+                      '(${(_facialEmotionResult!.confidence * 100).toStringAsFixed(0)}%)',
+                      style: textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        color: kText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Container(
             height: 160,
             decoration: BoxDecoration(
@@ -866,9 +905,11 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
               const SizedBox(height: 12),
               _SignalRow(
                 icon: Icons.face_rounded,
-                label: 'Facial',
-                value: 0.0,
-                color: kText3,
+                label: _facialEmotionResult != null
+                    ? 'Facial · ${_facialEmotionResult!.displayLabel}'
+                    : 'Facial',
+                value: _facialEmotionResult?.confidence ?? 0.0,
+                color: _facialEmotionResult != null ? kAccent2 : kText3,
               ),
             ],
           ),
@@ -1035,6 +1076,54 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
             ),
           ),
         ],
+        if (_crisisAssessment != null && _crisisAssessment!.shouldShowReferral) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.redAccent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.redAccent.withValues(alpha: 0.55)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Crisis risk: ${_crisisAssessment!.levelLabel} '
+                  '(${(_crisisAssessment!.score * 100).toStringAsFixed(0)}%)',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.redAccent,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _crisisAssessment!.contributors.isNotEmpty
+                      ? _crisisAssessment!.contributors.take(2).join(' · ')
+                      : 'Multiple signals indicate elevated emotional risk.',
+                  style: textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    color: kText2,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                PrimaryButton(
+                  label: 'Open Crisis Support',
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => CrisisScreen(
+                          assessment: _crisisAssessment,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 28),
         PrimaryButton(
           label: 'Start CBT Exercise',
@@ -1103,17 +1192,25 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
       if (result != null) {
         setState(() => _voiceEmotionResult = result);
         _applyVoiceTranscript(result);
+        EmotionStateService.instance.captureVoiceEmotion(result);
       }
       setState(() => _step = 2);
       return;
     }
 
     if (_modalityIndex == 2) {
-      Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => const FaceScanScreen()))
-          .then((_) {
-            if (mounted) setState(() => _step = 2);
-          });
+      final result = await Navigator.of(context).push<FacialEmotionResult?>(
+        MaterialPageRoute(builder: (_) => const FaceScanScreen()),
+      );
+      if (!mounted) return;
+      if (result != null) {
+        setState(() => _facialEmotionResult = result);
+        EmotionStateService.instance.captureFacialEmotion(result);
+        await _updateRecommendedIntervention();
+        _updateCrisisAssessment();
+      }
+      if (!mounted) return;
+      setState(() => _step = 2);
       return;
     }
 
@@ -1135,9 +1232,11 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
       setState(() {
         _textEmotionResult = result;
       });
+      EmotionStateService.instance.captureTextEmotion(result);
 
       _updateTextExplainability(text, result);
       _updateRecommendedIntervention();
+      _updateCrisisAssessment();
 
       if (!mounted) return;
       setState(() {
@@ -1150,10 +1249,11 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
         _step = 2;
       });
     } finally {
-      if (!mounted) return;
-      setState(() {
-        _isRunningTextInference = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isRunningTextInference = false;
+        });
+      }
     }
   }
 
@@ -1172,9 +1272,33 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
     }
   }
 
+  static String _mapFacialLabel(String raw) {
+    switch (raw.toLowerCase()) {
+      case 'happy':
+        return 'happiness';
+      case 'sad':
+        return 'sadness';
+      case 'neutral':
+        return 'calm';
+      case 'angry':
+        return 'anger';
+      case 'fear':
+        return 'fear';
+      case 'disgust':
+        return 'disgust';
+      case 'surprise':
+        return 'surprise';
+      default:
+        return raw.toLowerCase();
+    }
+  }
+
   /// The primary emotion label to use for display and CBT recommendations.
   /// Uses voice emotion when voice modality was selected, otherwise text model.
   String? get _primaryEmotionLabel {
+    if (_modalityIndex == 2 && _facialEmotionResult != null) {
+      return _mapFacialLabel(_facialEmotionResult!.emotion);
+    }
     if (_modalityIndex == 1 && _voiceEmotionResult != null) {
       return _mapVoiceLabel(_voiceEmotionResult!.emotion);
     }
@@ -1183,6 +1307,9 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
 
   /// Confidence for the primary emotion.
   double? get _primaryEmotionConfidence {
+    if (_modalityIndex == 2 && _facialEmotionResult != null) {
+      return _facialEmotionResult!.confidence;
+    }
     if (_modalityIndex == 1 && _voiceEmotionResult != null) {
       return _voiceEmotionResult!.confidence;
     }
@@ -1354,6 +1481,33 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
       _localAlternativeIntervention = fromApi != null ? localIntervention : null;
       _cbtApiError = error;
     });
+    _updateCrisisAssessment();
+  }
+
+  void _updateCrisisAssessment() {
+    final assessment = _crisisDetector.assess(
+      intensity: _intensity,
+      primaryEmotion: _primaryEmotionLabel,
+      primaryConfidence: _primaryEmotionConfidence,
+      userText: _textController.text.trim(),
+      voiceResult: _voiceEmotionResult,
+      facialResult: _facialEmotionResult,
+    );
+    if (!mounted) return;
+    setState(() => _crisisAssessment = assessment);
+    if (_step == 2 &&
+        assessment.shouldEscalateImmediately &&
+        !_hasAutoEscalatedThisSession) {
+      _hasAutoEscalatedThisSession = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => CrisisScreen(assessment: assessment),
+          ),
+        );
+      });
+    }
   }
 }
 
@@ -1530,7 +1684,7 @@ class _XaiBoxWithKeywords extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: kGradTeal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withOpacity(0.4)),
+        border: Border.all(color: kAccent3.withValues(alpha: 0.4)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1673,7 +1827,7 @@ class _HighlightedTextView extends StatelessWidget {
 
     final border = Border.all(
       color: wordScores.isNotEmpty
-          ? kAccent.withOpacity(0.45)
+          ? kAccent.withValues(alpha: 0.45)
           : kBorder,
       width: wordScores.isNotEmpty ? 1.8 : 1.5,
     );
@@ -1688,7 +1842,7 @@ class _HighlightedTextView extends StatelessWidget {
         boxShadow: wordScores.isNotEmpty
             ? [
                 BoxShadow(
-                  color: kAccent.withOpacity(0.12),
+                  color: kAccent.withValues(alpha: 0.12),
                   blurRadius: 16,
                 ),
               ]
@@ -1755,7 +1909,7 @@ class _HighlightedTextView extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 0.5),
               padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
               decoration: BoxDecoration(
-                color: kAccent4.withOpacity(opacity),
+                color: kAccent4.withValues(alpha: opacity),
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'services/vision_emotion_runtime.dart';
 import 'screens/auth_screen.dart';
 import 'screens/splash_screen.dart';
 import 'theme/colors.dart';
@@ -8,6 +9,7 @@ import 'theme/text_styles.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await VisionEmotionRuntime.init();
   runApp(const EmoTrackApp());
 }
 
@@ -49,7 +51,7 @@ class _EmoTrackAppState extends State<EmoTrackApp> {
               brightness: Brightness.dark,
               primary: kAccent,
               secondary: kAccent2,
-              background: kBg,
+              surface: kBg,
             ),
             textTheme: buildAppTextTheme(),
             appBarTheme: const AppBarTheme(

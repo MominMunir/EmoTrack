@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/colors.dart';
+import '../services/emotion_state_service.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/trend_badge.dart';
 import 'emotion_checkin_screen.dart';
@@ -40,46 +41,53 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _HeaderRow(textTheme: textTheme, displayName: _displayName),
-                    const SizedBox(height: 18),
-                    const _MoodCard(),
-                    const SizedBox(height: 24),
-                    const _SectionLabel('Quick Actions'),
-                    const SizedBox(height: 12),
-                    _QuickActionsGrid(onVoice: () => _push(context, const VoiceAnalysisScreen()), onTextJournal: () => _push(context, const EmotionCheckInScreen()), onBreathing: () => _push(context, const WellnessScreen()), onSleepPrep: () => _push(context, const WellnessScreen())),
-                    const SizedBox(height: 24),
-                    const _SectionLabel('Today\'s Insights'),
-                    const SizedBox(height: 12),
-                    const _InsightsRow(),
-                    const SizedBox(height: 18),
-                    const _WeeklyMoodCard(),
-                    const SizedBox(height: 8),
-                  ],
+    return AnimatedBuilder(
+      animation: EmotionStateService.instance,
+      builder: (context, _) {
+        final snapshot = EmotionStateService.instance.latest;
+
+        return Scaffold(
+          backgroundColor: kBg,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _HeaderRow(textTheme: textTheme, displayName: _displayName),
+                        const SizedBox(height: 18),
+                        _MoodCard(snapshot: snapshot),
+                        const SizedBox(height: 24),
+                        const _SectionLabel('Quick Actions'),
+                        const SizedBox(height: 12),
+                        _QuickActionsGrid(onVoice: () => _push(context, const VoiceAnalysisScreen()), onTextJournal: () => _push(context, const EmotionCheckInScreen()), onBreathing: () => _push(context, const WellnessScreen()), onSleepPrep: () => _push(context, const WellnessScreen())),
+                        const SizedBox(height: 24),
+                        const _SectionLabel('Latest Insights'),
+                        const SizedBox(height: 12),
+                        _InsightsRow(snapshot: snapshot),
+                        const SizedBox(height: 18),
+                        _WeeklyMoodCard(snapshot: snapshot),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                if (widget.showNavBar)
+                  BottomNavBar(
+                    currentIndex: _navIndex,
+                    onItemSelected: (i) {
+                      setState(() => _navIndex = i);
+                    },
+                    onFabTap: () => _push(context, const EmotionCheckInScreen()),
+                  ),
+              ],
             ),
-            if (widget.showNavBar)
-              BottomNavBar(
-                currentIndex: _navIndex,
-                onItemSelected: (i) {
-                  setState(() => _navIndex = i);
-                },
-                onFabTap: () => _push(context, const EmotionCheckInScreen()),
-              ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -160,17 +168,22 @@ class _HeaderRow extends StatelessWidget {
 }
 
 class _MoodCard extends StatelessWidget {
-  const _MoodCard();
+  const _MoodCard({required this.snapshot});
+
+  final EmotionSnapshot? snapshot;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final label = snapshot?.label ?? '';
+    final accent = _emotionColor(label);
+    final hasSnapshot = snapshot != null;
 
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent.withOpacity(0.25)),
+        border: Border.all(color: accent.withValues(alpha: 0.25)),
         gradient: const LinearGradient(
           colors: [Color(0xFF1A1D2E), Color(0xFF1E1626)],
           begin: Alignment.topLeft,
@@ -189,7 +202,7 @@ class _MoodCard extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    kAccent.withOpacity(0.4),
+                    kAccent.withValues(alpha: 0.4),
                     Colors.transparent,
                   ],
                 ),
@@ -200,7 +213,7 @@ class _MoodCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Current Emotional State',
+                hasSnapshot ? 'Current emotional state' : 'No recent emotional snapshot',
                 style: textTheme.bodySmall?.copyWith(
                   fontSize: 12,
                   color: kText2,
@@ -214,12 +227,18 @@ class _MoodCard extends StatelessWidget {
                     height: 52,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(18),
-                      gradient: kGradPrimary,
+                      gradient: hasSnapshot
+                          ? LinearGradient(
+                              colors: [accent, accent.withValues(alpha: 0.65)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            )
+                          : kGradPrimary,
                     ),
                     alignment: Alignment.center,
-                    child: const Text(
-                      '😌',
-                      style: TextStyle(fontSize: 30),
+                    child: Text(
+                      snapshot?.emoji ?? '🫶',
+                      style: const TextStyle(fontSize: 30),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -228,7 +247,7 @@ class _MoodCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Calm',
+                          snapshot?.displayLabel ?? 'Ready when you are',
                           style: textTheme.titleMedium?.copyWith(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -237,7 +256,9 @@ class _MoodCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Detected 12 mins ago · Text + Voice',
+                          hasSnapshot
+                              ? '${snapshot!.sourceLabel} · ${snapshot!.ageLabel}'
+                              : 'Run a text, voice, or face check-in to personalize this screen.',
                           style: textTheme.bodySmall?.copyWith(
                             fontSize: 12,
                             color: kText2,
@@ -249,25 +270,27 @@ class _MoodCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              const _EmotionBar(
-                label: 'Calm',
-                percentLabel: '82%',
-                value: 0.82,
-                color: kCalm,
+              _EmotionBar(
+                label: hasSnapshot ? 'Emotion confidence' : 'Emotion confidence',
+                percentLabel: hasSnapshot
+                    ? '${(snapshot!.confidence * 100).toStringAsFixed(0)}%'
+                    : '--',
+                value: hasSnapshot ? snapshot!.confidence.clamp(0.0, 1.0) : 0.0,
+                color: hasSnapshot ? accent : kCalm,
               ),
               const SizedBox(height: 10),
-              const _EmotionBar(
-                label: 'Happy',
-                percentLabel: '64%',
-                value: 0.64,
-                color: kHappy,
+              _EmotionBar(
+                label: hasSnapshot ? snapshot!.supportLabel : 'Support mode',
+                percentLabel: hasSnapshot ? 'Suggested' : 'Ready',
+                value: hasSnapshot ? _supportNeedValue(label) : 0.0,
+                color: hasSnapshot ? _supportColor(label) : kAccent3,
               ),
               const SizedBox(height: 10),
-              const _EmotionBar(
-                label: 'Anxious',
-                percentLabel: '18%',
-                value: 0.18,
-                color: kAnxious,
+              _EmotionBar(
+                label: hasSnapshot ? 'Freshness' : 'Freshness',
+                percentLabel: hasSnapshot ? snapshot!.ageLabel : 'No data',
+                value: hasSnapshot ? _freshnessValue(snapshot!.capturedAt) : 0.0,
+                color: hasSnapshot ? accent.withValues(alpha: 0.75) : kBorder,
               ),
               const SizedBox(height: 14),
               GestureDetector(
@@ -285,16 +308,16 @@ class _MoodCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(50),
-                    border: Border.all(color: kAccent),
+                    border: Border.all(color: accent),
                     color: Colors.transparent,
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    '+ Start Emotion Check-In',
+                    hasSnapshot ? 'Update check-in' : '+ Start Emotion Check-In',
                     style: textTheme.titleSmall?.copyWith(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: kAccent,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -531,36 +554,44 @@ class _QuickActionCard extends StatelessWidget {
 }
 
 class _InsightsRow extends StatelessWidget {
-  const _InsightsRow();
+  const _InsightsRow({required this.snapshot});
+
+  final EmotionSnapshot? snapshot;
 
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
-        children: const [
-          _InsightChip(
-            icon: Icons.bedtime_rounded,
-            value: '7.4 h',
-            label: 'Sleep (last night)',
-          ),
-          SizedBox(width: 8),
-          _InsightChip(
-            icon: Icons.favorite_rounded,
-            value: '62 bpm',
-            label: 'Resting HR',
-          ),
-          SizedBox(width: 8),
+        children: [
           _InsightChip(
             icon: Icons.timeline_rounded,
-            value: 'Calm',
-            label: 'Stress trend',
+            value: snapshot?.displayLabel ?? 'No recent data',
+            label: snapshot != null ? 'Latest emotion' : 'Emotion status',
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           _InsightChip(
-            icon: Icons.group_rounded,
-            value: '3 h',
-            label: 'Social time',
+            icon: Icons.bolt_rounded,
+            value: snapshot != null ? '${(snapshot!.confidence * 100).toStringAsFixed(0)}%' : '--',
+            label: 'Confidence',
+          ),
+          const SizedBox(width: 8),
+          _InsightChip(
+            icon: Icons.input_rounded,
+            value: snapshot?.sourceLabel ?? 'Any mode',
+            label: 'Captured via',
+          ),
+          const SizedBox(width: 8),
+          _InsightChip(
+            icon: Icons.schedule_rounded,
+            value: snapshot?.ageLabel ?? 'Awaiting input',
+            label: 'Freshness',
+          ),
+          const SizedBox(width: 8),
+          _InsightChip(
+            icon: Icons.self_improvement_rounded,
+            value: snapshot?.supportLabel ?? 'Check in',
+            label: 'Suggested focus',
           ),
         ],
       ),
@@ -623,11 +654,16 @@ class _InsightChip extends StatelessWidget {
 }
 
 class _WeeklyMoodCard extends StatelessWidget {
-  const _WeeklyMoodCard();
+  const _WeeklyMoodCard({required this.snapshot});
+
+  final EmotionSnapshot? snapshot;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final label = snapshot?.label ?? '';
+    final accent = _emotionColor(label);
+    final isPositive = _isPositiveEmotion(label);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -643,80 +679,112 @@ class _WeeklyMoodCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Weekly mood',
+                snapshot == null ? 'No history yet' : 'Recommended focus',
                 style: textTheme.titleSmall?.copyWith(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: kText,
                 ),
               ),
-              const TrendBadge(
-                label: '+9% calmer',
-                direction: TrendDirection.up,
+              TrendBadge(
+                label: snapshot == null
+                    ? 'Waiting for a check-in'
+                    : (isPositive ? 'Steady' : 'Needs support'),
+                direction: snapshot == null
+                  ? TrendDirection.neutral
+                    : (isPositive ? TrendDirection.up : TrendDirection.down),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          const _WeeklyMoodChart(),
+          Text(
+            snapshot == null
+                ? 'Run a check-in to tailor this area to the user\'s current emotion.'
+                : snapshot!.supportMessage,
+            style: textTheme.bodySmall?.copyWith(
+              fontSize: 12,
+              color: kText2,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: accent.withValues(alpha: 0.15)),
+            ),
+            child: Text(
+              snapshot == null
+                  ? 'Once the user completes a check-in, the screen will surface the latest emotion and a matching next step.'
+                  : 'Next step: ${snapshot!.supportLabel.toLowerCase()} based on ${snapshot!.displayLabel.toLowerCase()}.',
+              style: textTheme.bodySmall?.copyWith(
+                fontSize: 12,
+                color: kText,
+                height: 1.4,
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _WeeklyMoodChart extends StatelessWidget {
-  const _WeeklyMoodChart();
-
-  @override
-  Widget build(BuildContext context) {
-    const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    const values = [0.4, 0.6, 0.75, 0.5, 0.8, 0.7, 0.9];
-
-    return SizedBox(
-      height: 130,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: List.generate(days.length, (index) {
-          final isLast = index == days.length - 1;
-          final value = values[index];
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Container(
-                    width: 14,
-                    height: 110 * value,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      gradient: isLast
-                          ? kGradPrimary
-                          : LinearGradient(
-                              colors: [
-                                kAccent.withOpacity(0.15),
-                                kAccent.withOpacity(0.6),
-                              ],
-                              begin: Alignment.bottomCenter,
-                              end: Alignment.topCenter,
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                days[index],
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
-                      color: kText3,
-                    ),
-              ),
-            ],
-          );
-        }),
-      ),
-    );
+Color _emotionColor(String label) {
+  switch (label) {
+    case 'happiness':
+    case 'gratitude':
+    case 'love':
+      return kHappy;
+    case 'sadness':
+    case 'loneliness':
+      return kCalm;
+    case 'anger':
+      return kDanger;
+    case 'fear':
+    case 'anxiety':
+      return kAnxious;
+    case 'calm':
+      return kCalm;
+    case 'surprise':
+      return kAccent3;
+    case 'disgust':
+      return Colors.green.shade300;
+    default:
+      return kAccent;
   }
+}
+
+bool _isPositiveEmotion(String label) {
+  return label == 'happiness' || label == 'gratitude' || label == 'love' || label == 'calm';
+}
+
+double _supportNeedValue(String label) {
+  switch (label) {
+    case 'sadness':
+    case 'loneliness':
+    case 'anxiety':
+    case 'fear':
+    case 'anger':
+      return 0.88;
+    case 'disgust':
+    case 'surprise':
+      return 0.62;
+    case 'happiness':
+    case 'gratitude':
+    case 'love':
+    case 'calm':
+      return 0.34;
+    default:
+      return 0.55;
+  }
+}
+
+double _freshnessValue(DateTime capturedAt) {
+  final minutes = DateTime.now().difference(capturedAt).inMinutes;
+  if (minutes <= 0) return 1.0;
+  if (minutes >= 240) return 0.15;
+  return (1.0 - (minutes / 240.0)).clamp(0.15, 1.0);
 }

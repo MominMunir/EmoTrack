@@ -44,6 +44,12 @@ dependencies:
   tflite_flutter: ^0.12.1
   shared_preferences: ^2.3.2
   http: ^1.2.2
+  google_mlkit_face_detection: ^0.13.2
+  google_mlkit_pose_detection: ^0.14.1
+  onnxruntime_v2: ^1.23.2+2
+  image: ^4.5.3
+  image_picker: ^1.1.2
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
@@ -83,6 +89,7 @@ flutter:
   # Model + tokenizer assets for the emotion classifier.
   assets:
     - assets/
+    - assets/models/
     - assets/icon/
     - assets/emotion_model_output/
     - assets/emotion_model_output/tokenizer/

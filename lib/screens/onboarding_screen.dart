@@ -77,7 +77,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           _OnboardInfoPage(
                             icon: '🎭',
                             borderColor: kAccent,
-                            bgColor: kAccent.withOpacity(0.18),
+                            bgColor: kAccent.withValues(alpha: 0.18),
                             title: 'Understand Your Emotions',
                             body:
                                 "EmoTrack blends your voice, check-ins, and wearable signals to interpret how you're really doing.",
@@ -85,7 +85,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           _OnboardInfoPage(
                             icon: '📊',
                             borderColor: kAccent3,
-                            bgColor: kAccent3.withOpacity(0.14),
+                            bgColor: kAccent3.withValues(alpha: 0.14),
                             title: 'Track Patterns Over Time',
                             body:
                                 'See how sleep, social time, and work load shape your emotional baseline day by day.',
@@ -201,7 +201,7 @@ class _OnboardInfoPage extends StatelessWidget {
             color: bgColor,
             borderRadius: BorderRadius.circular(32),
             border: Border.all(
-              color: borderColor.withOpacity(0.8),
+              color: borderColor.withValues(alpha: 0.8),
               width: 1.8,
             ),
           ),
@@ -252,10 +252,10 @@ class _OnboardPrivacyPage extends StatelessWidget {
               width: 110,
               height: 110,
               decoration: BoxDecoration(
-                color: kAccent4.withOpacity(0.14),
+                color: kAccent4.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(32),
                 border: Border.all(
-                  color: kAccent4.withOpacity(0.8),
+                  color: kAccent4.withValues(alpha: 0.8),
                   width: 1.8,
                 ),
               ),
@@ -315,7 +315,7 @@ class _PrivacyRow extends StatelessWidget {
           height: 22,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: kAccent3.withOpacity(0.2),
+            color: kAccent3.withValues(alpha: 0.2),
           ),
           child: const Icon(
             Icons.check_rounded,
@@ -528,7 +528,7 @@ class _ModeChip extends StatelessWidget {
         width: width,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          color: selected ? kAccent.withOpacity(0.18) : kSurface2,
+          color: selected ? kAccent.withValues(alpha: 0.18) : kSurface2,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: selected ? kAccent : kBorder,

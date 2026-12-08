@@ -1,17 +1,30 @@
 class HighlightedToken {
-  final String token;
-  final int start; // inclusive char index
-  final int end; // exclusive char index
-  final bool isEmotionCue;
-  final String? emotionLabel;
-
-  HighlightedToken({
-    required this.token,
+  const HighlightedToken({
     required this.start,
     required this.end,
-    required this.isEmotionCue,
-    this.emotionLabel,
+    required this.score,
   });
+
+  final int start;
+  final int end;
+  final double score;
+
+  static final _word = RegExp(
+    r"[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*",
+    unicode: true,
+  );
+
+  /// Match whole words using offsets in the original text, preserving spacing.
+  static Iterable<HighlightedToken> find(
+    String text,
+    Map<String, double> scores,
+  ) sync* {
+    for (final match in _word.allMatches(text)) {
+      final score = scores[match.group(0)!.toLowerCase()];
+      if (score == null || !score.isFinite || score <= .03) continue;
+      yield HighlightedToken(start: match.start, end: match.end, score: score);
+    }
+  }
 }
 
 /// Real acoustic parameters extracted from the voice recording by the backend.
@@ -41,6 +54,14 @@ class AcousticFeatures {
 
   /// Estimated words-per-minute (null when transcript unavailable).
   final int? speechRateWpm;
+  final double? pitchLowHz,
+      pitchHighHz,
+      pitchVariationSemitones,
+      voicedFraction,
+      rmsDbfs;
+  final bool qualityUsable;
+  final List<String> warnings;
+  final List<double>? researchVector;
 
   const AcousticFeatures({
     required this.pitchHz,
@@ -51,23 +72,69 @@ class AcousticFeatures {
     required this.pausesNorm,
     required this.speechRateNorm,
     this.speechRateWpm,
+    this.pitchLowHz,
+    this.pitchHighHz,
+    this.pitchVariationSemitones,
+    this.voicedFraction,
+    this.rmsDbfs,
+    this.qualityUsable = true,
+    this.warnings = const [],
+    this.researchVector,
   });
 
   factory AcousticFeatures.fromJson(Map<String, dynamic> json) {
+    final measured = [
+      for (final key in [
+        'pitch_norm',
+        'pitch_stability',
+        'energy_norm',
+        'pauses_norm',
+        'pitch_variation_semitones',
+        'voiced_fraction',
+        'rms_dbfs',
+      ])
+        json[key],
+    ];
+    final complete =
+        json['feature_version'] == 'voiced_pyin_v1' &&
+        json['quality_usable'] == true &&
+        measured.every((value) => value is num && value.isFinite);
     return AcousticFeatures(
-      pitchHz:        (json['pitch_hz']         as num?)?.toDouble() ?? 0.0,
-      pitchNorm:      (json['pitch_norm']        as num?)?.toDouble() ?? 0.5,
-      pitchStability: (json['pitch_stability']   as num?)?.toDouble() ?? 0.5,
-      energyNorm:     (json['energy_norm']       as num?)?.toDouble() ?? 0.5,
-      pauseCount:     (json['pause_count']       as num?)?.toInt()    ?? 0,
-      pausesNorm:     (json['pauses_norm']       as num?)?.toDouble() ?? 0.0,
-      speechRateNorm: (json['speech_rate_norm']  as num?)?.toDouble() ?? 0.5,
-      speechRateWpm:  (json['speech_rate_wpm']   as num?)?.toInt(),
+      pitchHz: (json['pitch_hz'] as num?)?.toDouble() ?? 0.0,
+      pitchNorm: (json['pitch_norm'] as num?)?.toDouble() ?? 0,
+      pitchStability: (json['pitch_stability'] as num?)?.toDouble() ?? 0.5,
+      energyNorm: (json['energy_norm'] as num?)?.toDouble() ?? 0,
+      pauseCount: (json['pause_count'] as num?)?.toInt() ?? 0,
+      pausesNorm: (json['pauses_norm'] as num?)?.toDouble() ?? 0.0,
+      speechRateNorm: (json['speech_rate_norm'] as num?)?.toDouble() ?? 0,
+      speechRateWpm: (json['speech_rate_wpm'] as num?)?.toInt(),
+      pitchLowHz: (json['pitch_low_hz'] as num?)?.toDouble(),
+      pitchHighHz: (json['pitch_high_hz'] as num?)?.toDouble(),
+      pitchVariationSemitones: (json['pitch_variation_semitones'] as num?)
+          ?.toDouble(),
+      voicedFraction: (json['voiced_fraction'] as num?)?.toDouble(),
+      rmsDbfs: (json['rms_dbfs'] as num?)?.toDouble(),
+      qualityUsable: json['quality_usable'] != false,
+      researchVector: complete
+          ? List<double>.unmodifiable(
+              measured.map((v) => (v as num).toDouble()),
+            )
+          : null,
+      warnings:
+          (json['warnings'] as List?)?.whereType<String>().toList() ?? const [],
     );
   }
 
   /// Human-readable pitch label.
   String get pitchLabel {
+    if (!pitchHz.isFinite || pitchHz <= 0) return 'Unavailable';
+    return '${pitchHz.toStringAsFixed(0)} Hz';
+  }
+
+  String get pitchVariationLabel => pitchVariationSemitones == null
+      ? 'Unavailable'
+      : '${pitchVariationSemitones!.toStringAsFixed(1)} semitones';
+  String get pitchHeightLabel {
     if (pitchNorm < 0.33) return 'Low';
     if (pitchNorm < 0.66) return 'Medium';
     return 'High';
@@ -83,9 +150,7 @@ class AcousticFeatures {
   /// Human-readable speech-rate label.
   String get speechRateLabel {
     if (speechRateWpm != null) return '$speechRateWpm wpm';
-    if (speechRateNorm < 0.33) return 'Slow';
-    if (speechRateNorm < 0.66) return 'Moderate';
-    return 'Fast';
+    return 'Unavailable';
   }
 
   /// Human-readable pause label.
@@ -106,6 +171,11 @@ class VoiceEmotionResult {
 
   /// Real acoustic parameters extracted by the backend.
   final AcousticFeatures? acousticFeatures;
+  final String? status;
+  final List<String> warnings;
+  final Map<String, dynamic>? explanation;
+  final String? apiVersion;
+  final Map<String, double> serverTimingsMs;
 
   const VoiceEmotionResult({
     required this.emotion,
@@ -113,15 +183,20 @@ class VoiceEmotionResult {
     required this.allScores,
     this.transcript = '',
     this.acousticFeatures,
+    this.status,
+    this.warnings = const [],
+    this.explanation,
+    this.apiVersion,
+    this.serverTimingsMs = const {},
   });
 
   factory VoiceEmotionResult.fromJson(Map<String, dynamic> json) {
     final af = json['acoustic_features'];
     return VoiceEmotionResult(
-      emotion: json['emotion'] as String,
-      confidence: (json['confidence'] as num).toDouble(),
+      emotion: json['emotion'] as String? ?? 'unknown',
+      confidence: (json['confidence'] as num?)?.toDouble() ?? 0,
       allScores: Map<String, double>.from(
-        (json['all_scores'] as Map).map(
+        ((json['all_scores'] as Map?) ?? {}).map(
           (k, v) => MapEntry(k as String, (v as num).toDouble()),
         ),
       ),
@@ -129,20 +204,61 @@ class VoiceEmotionResult {
       acousticFeatures: af != null
           ? AcousticFeatures.fromJson(af as Map<String, dynamic>)
           : null,
+      status: json['status'] as String?,
+      apiVersion: json['api_version'] as String?,
+      serverTimingsMs: {
+        for (final e in ((json['timings_ms'] as Map?) ?? {}).entries)
+          if (e.value is num &&
+              (e.value as num).isFinite &&
+              (e.value as num) >= 0)
+            e.key.toString(): (e.value as num).toDouble(),
+      },
+      explanation: json['explanation'] is Map
+          ? Map<String, dynamic>.from(json['explanation'] as Map)
+          : null,
+      warnings:
+          (json['warnings'] as List?)?.whereType<String>().toList() ?? const [],
     );
   }
 
   bool get hasTranscript => transcript.isNotEmpty;
   bool get hasAcousticFeatures => acousticFeatures != null;
+  bool get isReliable =>
+      (status == null || status == 'accepted') &&
+      (acousticFeatures?.qualityUsable ?? true) &&
+      FacialEmotionResult(
+        emotion: emotion,
+        confidence: confidence,
+        allScores: allScores,
+        capturedAt: DateTime.now(),
+      ).isReliable;
 
   /// Capitalised emotion label for display, e.g. "Happy".
-  String get displayLabel =>
-      emotion.isEmpty ? 'Unknown' : emotion[0].toUpperCase() + emotion.substring(1);
+  String get displayLabel => emotion.isEmpty
+      ? 'Unknown'
+      : emotion[0].toUpperCase() + emotion.substring(1);
 }
 
 /// On-device facial emotion output from the ONNX model.
 /// Label set follows FER-style classes:
 /// angry | disgust | fear | happy | neutral | sad | surprise
+String voiceObservationSummary(VoiceEmotionResult result) {
+  final features = result.acousticFeatures;
+  return [
+    result.isReliable
+        ? 'The speech model estimates ${result.displayLabel.toLowerCase()} vocal expression.'
+        : 'There is not enough reliable evidence for a vocal expression estimate.',
+    if (features != null && features.pitchHz > 0)
+      'Measured pitch: ${features.pitchLabel}.',
+    if (features?.pitchVariationSemitones != null)
+      'Measured pitch variation: ${features!.pitchVariationLabel}.',
+    if (features?.speechRateWpm != null)
+      'Transcript-based speed: ${features!.speechRateLabel}.',
+    if (features != null) '${features.pauseCount} pauses were measured.',
+    'These observations do not explain which cues the neural model used, and do not prove how you feel.',
+  ].join(' ');
+}
+
 class FacialEmotionResult {
   final String emotion;
   final double confidence;
@@ -158,8 +274,32 @@ class FacialEmotionResult {
 
   bool get hasScores => allScores.isNotEmpty;
 
-  String get displayLabel =>
-      emotion.isEmpty ? 'Unknown' : emotion[0].toUpperCase() + emotion.substring(1);
+  /// Conservative pilot gate, not a calibrated probability of being correct.
+  /// Tune only against an independent validation set, never the final test set.
+  bool get isReliable {
+    if (!confidence.isFinite ||
+        confidence < 0.50 ||
+        confidence > 1 ||
+        allScores.isEmpty ||
+        !allScores.containsKey(emotion)) {
+      return false;
+    }
+    final values = allScores.values.toList()..sort((a, b) => b.compareTo(a));
+    if (values.any((v) => !v.isFinite || v < 0 || v > 1)) {
+      return false;
+    }
+    final total = values.fold(0.0, (a, b) => a + b);
+    if ((total - 1).abs() > 0.01 ||
+        (allScores[emotion]! - confidence).abs() > 0.001 ||
+        (values.first - confidence).abs() > 0.001) {
+      return false;
+    }
+    return values.length == 1 || values[0] - values[1] >= 0.10 - 1e-9;
+  }
+
+  String get displayLabel => emotion.isEmpty
+      ? 'Unknown'
+      : emotion[0].toUpperCase() + emotion.substring(1);
 
   /// Maps 7-class vision labels into the broader app taxonomy used by CBT/text.
   /// This keeps visual and text models interoperable despite different class sets.
@@ -171,8 +311,6 @@ class FacialEmotionResult {
         return 'sadness';
       case 'angry':
         return 'anger';
-      case 'neutral':
-        return 'calm';
       case 'fear':
         return 'fear';
       case 'disgust':
@@ -185,12 +323,12 @@ class FacialEmotionResult {
   }
 }
 
-
 class CbtIntervention {
   final String id;
   final String title;
   final String shortDescription;
-  final String type; // e.g. 'behavioral_activation', 'breathing', 'thought_record'
+  final String
+  type; // e.g. 'behavioral_activation', 'breathing', 'thought_record'
   final List<String> steps;
   final Duration estimatedDuration;
   final String emotionTarget;
@@ -212,8 +350,9 @@ class CbtIntervention {
       shortDescription: json['short_description'] as String,
       type: json['type'] as String,
       steps: (json['steps'] as List<dynamic>).cast<String>(),
-      estimatedDuration:
-          Duration(minutes: (json['estimated_minutes'] as num).toInt()),
+      estimatedDuration: Duration(
+        minutes: (json['estimated_minutes'] as num).toInt(),
+      ),
       emotionTarget: json['emotion_target'] as String,
     );
   }
@@ -249,10 +388,9 @@ class CrisisAssessment {
   final bool shouldEscalateImmediately;
 
   String get levelLabel => switch (level) {
-        CrisisRiskLevel.low => 'Low',
-        CrisisRiskLevel.moderate => 'Moderate',
-        CrisisRiskLevel.high => 'High',
-        CrisisRiskLevel.critical => 'Critical',
-      };
+    CrisisRiskLevel.low => 'Low',
+    CrisisRiskLevel.moderate => 'Moderate',
+    CrisisRiskLevel.high => 'High',
+    CrisisRiskLevel.critical => 'Critical',
+  };
 }
-

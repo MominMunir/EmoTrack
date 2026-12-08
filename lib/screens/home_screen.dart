@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../services/account_service.dart';
 
 import '../theme/colors.dart';
 import '../services/emotion_state_service.dart';
 import '../widgets/bottom_nav_bar.dart';
-import '../widgets/trend_badge.dart';
+import '../services/insights_analytics_service.dart';
+import '../services/wellness_exercises.dart';
+import 'insights_screen.dart';
+import 'profile_screen.dart';
 import 'emotion_checkin_screen.dart';
 import 'voice_analysis_screen.dart';
 import 'wellness_screen.dart';
+import 'multimodal_fusion_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.showNavBar = true});
@@ -19,22 +23,39 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _navIndex = 0;
-  String _displayName = 'there';
+  List<Map<String, dynamic>>? _weeklyRecords;
+  InsightsAnalysis? _week;
+  DateTime? _weekDay;
+
+  InsightsAnalysis _weeklyHistory(DateTime now) {
+    final records = AccountService.instance.records;
+    final day = InsightsAnalyticsService.calendarDay(now);
+    if (!identical(records, _weeklyRecords) || _weekDay != day) {
+      _weeklyRecords = records;
+      _weekDay = day;
+      _week = const InsightsAnalyticsService().analyze(
+        records,
+        range: InsightsRange.week,
+        now: now,
+      );
+    }
+    return _week!;
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadName();
+    AccountService.instance.addListener(_accountChanged);
   }
 
-  Future<void> _loadName() async {
-    final prefs = await SharedPreferences.getInstance();
-    final name = prefs.getString('user_name');
-    if (!mounted) return;
-    setState(() {
-      _displayName = (name == null || name.isEmpty) ? 'there' : name;
-    });
+  void _accountChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    AccountService.instance.removeListener(_accountChanged);
+    super.dispose();
   }
 
   @override
@@ -45,6 +66,18 @@ class _HomeScreenState extends State<HomeScreen> {
       animation: EmotionStateService.instance,
       builder: (context, _) {
         final snapshot = EmotionStateService.instance.latest;
+        final now = DateTime.now();
+        final week = _weeklyHistory(now);
+        final today = InsightsAnalyticsService.calendarDay(now);
+        final shouldNudge =
+            AccountService.instance.profile['remindersEnabled'] == true &&
+            !week.checkins.any(
+              (record) =>
+                  InsightsAnalyticsService.calendarDay(
+                    InsightsAnalyticsService.capturedAt(record)!,
+                  ) ==
+                  today,
+            );
 
         return Scaffold(
           backgroundColor: kBg,
@@ -57,19 +90,63 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _HeaderRow(textTheme: textTheme, displayName: _displayName),
+                        _HeaderRow(
+                          textTheme: textTheme,
+                          displayName: AccountService.instance.displayName,
+                        ),
+                        if ('${AccountService.instance.profile['goals'] ?? ''}'
+                            .isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(
+                              'Your focus: ${AccountService.instance.profile['goals']}',
+                            ),
+                          ),
                         const SizedBox(height: 18),
                         _MoodCard(snapshot: snapshot),
+                        if (shouldNudge)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                              'Take a moment to check in today',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () =>
+                                _push(context, const EmotionCheckInScreen()),
+                          ),
                         const SizedBox(height: 24),
                         const _SectionLabel('Quick Actions'),
                         const SizedBox(height: 12),
-                        _QuickActionsGrid(onVoice: () => _push(context, const VoiceAnalysisScreen()), onTextJournal: () => _push(context, const EmotionCheckInScreen()), onBreathing: () => _push(context, const WellnessScreen()), onSleepPrep: () => _push(context, const WellnessScreen())),
+                        _QuickActionsGrid(
+                          onVoice: () =>
+                              _push(context, const VoiceAnalysisScreen()),
+                          onTextJournal: () =>
+                              _push(context, const EmotionCheckInScreen()),
+                          onBreathing: () => _push(
+                            context,
+                            const WellnessScreen(
+                              initialExercise: WellnessExercise.breathing,
+                            ),
+                          ),
+                          onSleepPrep: () => _push(
+                            context,
+                            const WellnessScreen(
+                              initialExercise: WellnessExercise.bodyScan,
+                            ),
+                          ),
+                        ),
                         const SizedBox(height: 24),
                         const _SectionLabel('Latest Insights'),
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              _push(context, const MultimodalFusionScreen()),
+                          icon: const Icon(Icons.auto_awesome),
+                          label: const Text('Behavioral & Multimodal Analysis'),
+                        ),
                         const SizedBox(height: 12),
                         _InsightsRow(snapshot: snapshot),
                         const SizedBox(height: 18),
-                        _WeeklyMoodCard(snapshot: snapshot),
+                        _WeeklyMoodCard(history: week),
                         const SizedBox(height: 8),
                       ],
                     ),
@@ -77,11 +154,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 if (widget.showNavBar)
                   BottomNavBar(
-                    currentIndex: _navIndex,
+                    currentIndex: 0,
                     onItemSelected: (i) {
-                      setState(() => _navIndex = i);
+                      final screen = switch (i) {
+                        1 => const InsightsScreen(),
+                        2 => const WellnessScreen(),
+                        3 => const ProfileScreen(),
+                        _ => null,
+                      };
+                      if (screen != null) _push(context, screen);
                     },
-                    onFabTap: () => _push(context, const EmotionCheckInScreen()),
+                    onFabTap: () =>
+                        _push(context, const EmotionCheckInScreen()),
                   ),
               ],
             ),
@@ -92,9 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   static void _push(BuildContext context, Widget screen) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => screen),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
   }
 }
 
@@ -114,10 +196,7 @@ class _HeaderRow extends StatelessWidget {
           children: [
             Text(
               'Good evening,',
-              style: textTheme.bodySmall?.copyWith(
-                fontSize: 12,
-                color: kText2,
-              ),
+              style: textTheme.bodySmall?.copyWith(fontSize: 12, color: kText2),
             ),
             const SizedBox(height: 2),
             Text(
@@ -201,10 +280,7 @@ class _MoodCard extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
-                  colors: [
-                    kAccent.withValues(alpha: 0.4),
-                    Colors.transparent,
-                  ],
+                  colors: [kAccent.withValues(alpha: 0.4), Colors.transparent],
                 ),
               ),
             ),
@@ -213,7 +289,9 @@ class _MoodCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                hasSnapshot ? 'Current emotional state' : 'No recent emotional snapshot',
+                hasSnapshot
+                    ? 'Current emotional state'
+                    : 'No recent emotional snapshot',
                 style: textTheme.bodySmall?.copyWith(
                   fontSize: 12,
                   color: kText2,
@@ -270,14 +348,19 @@ class _MoodCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              _EmotionBar(
-                label: hasSnapshot ? 'Emotion confidence' : 'Emotion confidence',
-                percentLabel: hasSnapshot
-                    ? '${(snapshot!.confidence * 100).toStringAsFixed(0)}%'
-                    : '--',
-                value: hasSnapshot ? snapshot!.confidence.clamp(0.0, 1.0) : 0.0,
-                color: hasSnapshot ? accent : kCalm,
-              ),
+              if (snapshot?.source == 'self_report')
+                const Text('Your reported mood - no model confidence applies.')
+              else
+                _EmotionBar(
+                  label: 'Model score',
+                  percentLabel: hasSnapshot
+                      ? '${(snapshot!.confidence * 100).toStringAsFixed(0)}%'
+                      : '--',
+                  value: hasSnapshot
+                      ? snapshot!.confidence.clamp(0.0, 1.0)
+                      : 0.0,
+                  color: hasSnapshot ? accent : kCalm,
+                ),
               const SizedBox(height: 10),
               _EmotionBar(
                 label: hasSnapshot ? snapshot!.supportLabel : 'Support mode',
@@ -289,7 +372,9 @@ class _MoodCard extends StatelessWidget {
               _EmotionBar(
                 label: hasSnapshot ? 'Freshness' : 'Freshness',
                 percentLabel: hasSnapshot ? snapshot!.ageLabel : 'No data',
-                value: hasSnapshot ? _freshnessValue(snapshot!.capturedAt) : 0.0,
+                value: hasSnapshot
+                    ? _freshnessValue(snapshot!.capturedAt)
+                    : 0.0,
                 color: hasSnapshot ? accent.withValues(alpha: 0.75) : kBorder,
               ),
               const SizedBox(height: 14),
@@ -313,7 +398,9 @@ class _MoodCard extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    hasSnapshot ? 'Update check-in' : '+ Start Emotion Check-In',
+                    hasSnapshot
+                        ? 'Update check-in'
+                        : '+ Start Emotion Check-In',
                     style: textTheme.titleSmall?.copyWith(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -355,17 +442,11 @@ class _EmotionBar extends StatelessWidget {
           children: [
             Text(
               label,
-              style: textTheme.bodySmall?.copyWith(
-                fontSize: 12,
-                color: kText2,
-              ),
+              style: textTheme.bodySmall?.copyWith(fontSize: 12, color: kText2),
             ),
             Text(
               percentLabel,
-              style: textTheme.bodySmall?.copyWith(
-                fontSize: 12,
-                color: kText2,
-              ),
+              style: textTheme.bodySmall?.copyWith(fontSize: 12, color: kText2),
             ),
           ],
         ),
@@ -503,40 +584,33 @@ class _QuickActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: kSurface3,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              icon,
-              size: 18,
-              color: kAccent3,
-            ),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: kSurface3,
+            borderRadius: BorderRadius.circular(10),
           ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: textTheme.titleSmall?.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: kText,
-            ),
+          child: Icon(icon, size: 18, color: kAccent3),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          title,
+          style: textTheme.titleSmall?.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: kText,
           ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            style: textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              color: kText2,
-            ),
-          ),
-        ],
-      );
+        ),
+        const SizedBox(height: 4),
+        Text(
+          description,
+          style: textTheme.bodySmall?.copyWith(fontSize: 12, color: kText2),
+        ),
+      ],
+    );
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -572,8 +646,14 @@ class _InsightsRow extends StatelessWidget {
           const SizedBox(width: 8),
           _InsightChip(
             icon: Icons.bolt_rounded,
-            value: snapshot != null ? '${(snapshot!.confidence * 100).toStringAsFixed(0)}%' : '--',
-            label: 'Confidence',
+            value: snapshot?.source == 'self_report'
+                ? 'Self-reported'
+                : snapshot != null
+                ? '${(snapshot!.confidence * 100).toStringAsFixed(0)}%'
+                : '--',
+            label: snapshot?.source == 'self_report'
+                ? 'Mood source'
+                : 'Model score',
           ),
           const SizedBox(width: 8),
           _InsightChip(
@@ -654,82 +734,24 @@ class _InsightChip extends StatelessWidget {
 }
 
 class _WeeklyMoodCard extends StatelessWidget {
-  const _WeeklyMoodCard({required this.snapshot});
+  const _WeeklyMoodCard({required this.history});
 
-  final EmotionSnapshot? snapshot;
+  final InsightsAnalysis history;
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final label = snapshot?.label ?? '';
-    final accent = _emotionColor(label);
-    final isPositive = _isPositiveEmotion(label);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kSurface2,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      title: const Text('This week'),
+      subtitle: Text(
+        '${history.checkins.length} check-ins'
+        '${history.score == null ? ' · insufficient history for a trend' : ' · ${history.trend.direction.name} trend'}',
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                snapshot == null ? 'No history yet' : 'Recommended focus',
-                style: textTheme.titleSmall?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: kText,
-                ),
-              ),
-              TrendBadge(
-                label: snapshot == null
-                    ? 'Waiting for a check-in'
-                    : (isPositive ? 'Steady' : 'Needs support'),
-                direction: snapshot == null
-                  ? TrendDirection.neutral
-                    : (isPositive ? TrendDirection.up : TrendDirection.down),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            snapshot == null
-                ? 'Run a check-in to tailor this area to the user\'s current emotion.'
-                : snapshot!.supportMessage,
-            style: textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              color: kText2,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: accent.withValues(alpha: 0.15)),
-            ),
-            child: Text(
-              snapshot == null
-                  ? 'Once the user completes a check-in, the screen will surface the latest emotion and a matching next step.'
-                  : 'Next step: ${snapshot!.supportLabel.toLowerCase()} based on ${snapshot!.displayLabel.toLowerCase()}.',
-              style: textTheme.bodySmall?.copyWith(
-                fontSize: 12,
-                color: kText,
-                height: 1.4,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => const InsightsScreen())),
+    ),
+  );
 }
 
 Color _emotionColor(String label) {
@@ -755,10 +777,6 @@ Color _emotionColor(String label) {
     default:
       return kAccent;
   }
-}
-
-bool _isPositiveEmotion(String label) {
-  return label == 'happiness' || label == 'gratitude' || label == 'love' || label == 'calm';
 }
 
 double _supportNeedValue(String label) {
@@ -787,4 +805,25 @@ double _freshnessValue(DateTime capturedAt) {
   if (minutes <= 0) return 1.0;
   if (minutes >= 240) return 0.15;
   return (1.0 - (minutes / 240.0)).clamp(0.15, 1.0);
+}
+
+Color _supportColor(String label) {
+  switch (label) {
+    case 'sadness':
+    case 'loneliness':
+    case 'anxiety':
+    case 'fear':
+    case 'anger':
+      return kDanger;
+    case 'disgust':
+    case 'surprise':
+      return kAccent3;
+    case 'happiness':
+    case 'gratitude':
+    case 'love':
+    case 'calm':
+      return kCalm;
+    default:
+      return kAccent;
+  }
 }

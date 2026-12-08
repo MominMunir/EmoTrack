@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import '../services/account_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -13,20 +13,25 @@ import '../theme/colors.dart';
 import '../widgets/back_top_bar.dart';
 import '../config/api_config.dart';
 import '../services/emotion_state_service.dart';
+import '../services/backend_auth_headers.dart';
+import '../services/recording_waveform_controller.dart';
+import '../widgets/recording_waveform.dart';
 
 // Reuse the centralized base URL from config/api_config.dart
-final String _kVoiceApiBase = kApiBaseUrl;
+final String _kVoiceApiBase = normalizedApiBaseUrl(kApiBaseUrl);
 
 class VoiceAnalysisScreen extends StatefulWidget {
-  const VoiceAnalysisScreen({super.key});
+  const VoiceAnalysisScreen({super.key, this.saveToHistory = true});
+
+  final bool saveToHistory;
 
   @override
   State<VoiceAnalysisScreen> createState() => _VoiceAnalysisScreenState();
 }
 
-class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _waveformController;
+class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen> {
+  final RecordingWaveformController _waveformController =
+      RecordingWaveformController();
   final AudioRecorder _recorder = AudioRecorder();
   final AudioPlayer _playbackPlayer = AudioPlayer();
 
@@ -39,15 +44,13 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
   // Voice emotion analysis state
   VoiceEmotionResult? _voiceResult;
   bool _isAnalyzing = false;
+  bool _changingRecording = false;
+  http.Client? _analysisClient;
   String? _analyzeError;
 
   @override
   void initState() {
     super.initState();
-    _waveformController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
     _playbackPlayer.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _isPlaying = false);
     });
@@ -56,71 +59,105 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
   @override
   void dispose() {
     _timer?.cancel();
+    _analysisClient?.close();
     _playbackPlayer.dispose();
-    _recorder.dispose();
     _waveformController.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 
   Future<void> _startRecording() async {
-    final hasPermission = await _recorder.hasPermission();
-    if (!hasPermission) {
-      if (!mounted) return;
+    if (_isAnalyzing || _changingRecording || _isRecording) return;
+    if (AccountService.instance.profile['voiceEnabled'] == false) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Microphone access is required for voice check-in. Enable it in Settings.',
-          ),
-          backgroundColor: kSurface2,
-          behavior: SnackBarBehavior.floating,
+        const SnackBar(
+          content: Text('Enable voice analysis in Profile first.'),
         ),
       );
       return;
     }
-
+    _changingRecording = true;
     try {
-      final dir = await getTemporaryDirectory();
-      final path =
-          '${dir.path}/emotrack_${DateTime.now().millisecondsSinceEpoch}.wav';
-      await _recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.wav,
-          sampleRate: 16000,
-          numChannels: 1,
-        ),
-        path: path,
-      );
-      if (!mounted) return;
-      setState(() {
-        _isRecording = true;
-        _elapsed = Duration.zero;
-        _recordPath = path;
-      });
-      _waveformController.repeat(reverse: true);
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      await _stopPlayback();
+      final hasPermission = await _recorder.hasPermission();
+      if (!hasPermission) {
         if (!mounted) return;
-        setState(() => _elapsed += const Duration(seconds: 1));
-      });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Microphone access is required for voice check-in. Enable it in Settings.',
+            ),
+            backgroundColor: kSurface2,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
+      try {
+        final dir = await getTemporaryDirectory();
+        final path =
+            '${dir.path}/emotrack_${DateTime.now().millisecondsSinceEpoch}.wav';
+        await _recorder.start(
+          const RecordConfig(
+            encoder: AudioEncoder.wav,
+            sampleRate: 16000,
+            numChannels: 1,
+          ),
+          path: path,
+        );
+        if (!mounted) {
+          await _recorder.stop();
+          return;
+        }
+        setState(() {
+          _isRecording = true;
+          _elapsed = Duration.zero;
+          _recordPath = path;
+          _voiceResult = null;
+          _analyzeError = null;
+        });
+        EmotionStateService.instance.invalidateVoiceEvidence();
+        _waveformController.start(() async {
+          final amplitude = await _recorder.getAmplitude();
+          return amplitude.current;
+        });
+        _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (!mounted) return;
+          setState(() => _elapsed += const Duration(seconds: 1));
+          if (_elapsed.inSeconds >= 30) unawaited(_stopRecording());
+        });
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not start recording: $e'),
+            backgroundColor: kDanger,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not start recording: $e'),
-          backgroundColor: kDanger,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Microphone could not be opened: $e')),
+        );
+      }
+    } finally {
+      _changingRecording = false;
+      if (mounted) setState(() {});
     }
   }
 
   Future<void> _stopRecording() async {
+    if (_changingRecording || !_isRecording) return;
+    _changingRecording = true;
     _timer?.cancel();
     _timer = null;
+    _waveformController.stop();
     try {
       final path = await _recorder.stop();
       if (!mounted) return;
-      _waveformController.stop();
-      _waveformController.reset();
       setState(() {
         _isRecording = false;
         _recordPath = path;
@@ -128,11 +165,9 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
         _voiceResult = null;
         _analyzeError = null;
       });
-      if (path != null) _analyzeAudio(path);
+      if (path != null) unawaited(_analyzeAudio(path));
     } catch (e) {
       if (!mounted) return;
-      _waveformController.stop();
-      _waveformController.reset();
       setState(() => _isRecording = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -141,43 +176,68 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
           behavior: SnackBarBehavior.floating,
         ),
       );
+    } finally {
+      _changingRecording = false;
+      if (mounted) setState(() {});
     }
   }
 
   Future<void> _analyzeAudio(String audioPath) async {
+    if (_isAnalyzing || !mounted) return;
+    EmotionStateService.instance.invalidateVoiceEvidence();
     setState(() {
       _isAnalyzing = true;
       _analyzeError = null;
     });
+    final client = http.Client();
+    _analysisClient = client;
     try {
       final uri = Uri.parse('$_kVoiceApiBase/voice/emotion');
       final request = http.MultipartRequest('POST', uri)
         ..files.add(await http.MultipartFile.fromPath('audio', audioPath));
+      request.headers.addAll(await backendAuthHeaders(uri));
 
-      final streamed = await request.send().timeout(const Duration(seconds: 60));
-      final body = await streamed.stream.bytesToString();
+      final response = await (() async {
+        final streamed = await client.send(request);
+        return http.Response.fromStream(streamed);
+      })().timeout(const Duration(seconds: 120));
+      final body = response.body;
 
       if (!mounted) return;
-      if (streamed.statusCode == 200) {
+      if (response.statusCode == 200) {
         final decoded = jsonDecode(body) as Map<String, dynamic>;
         setState(() {
           _voiceResult = VoiceEmotionResult.fromJson(decoded);
           _isAnalyzing = false;
         });
-        EmotionStateService.instance.captureVoiceEmotion(_voiceResult!);
+        EmotionStateService.instance.captureVoiceEmotion(
+          _voiceResult!,
+          saveToHistory: widget.saveToHistory,
+        );
       } else {
-        final msg = (jsonDecode(body) as Map?)?['error'] ?? 'Server error ${streamed.statusCode}';
+        String msg = 'Server error ${response.statusCode}. Please retry.';
+        try {
+          msg = ((jsonDecode(body) as Map?)?['error'] ?? msg).toString();
+        } catch (_) {
+          /* non-JSON error */
+        }
         setState(() {
           _isAnalyzing = false;
           _analyzeError = msg.toString();
         });
       }
     } catch (e) {
+      EmotionStateService.instance.invalidateVoiceEvidence();
       if (!mounted) return;
       setState(() {
         _isAnalyzing = false;
-        _analyzeError = 'Could not reach backend: $e';
+        _analyzeError = e is BackendSignInException
+            ? e.message
+            : 'Could not reach backend: $e';
       });
+    } finally {
+      client.close();
+      if (_analysisClient == client) _analysisClient = null;
     }
   }
 
@@ -259,13 +319,14 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
                 ),
                 const SizedBox(height: 24),
                 RepaintBoundary(
-                  child: _AnimatedWaveform(
-                      controller: _waveformController, barCount: 12),
+                  child: RecordingWaveform(controller: _waveformController),
                 ),
                 const SizedBox(height: 32),
                 _RecordStopButton(
                   isRecording: _isRecording,
-                  onTap: _isRecording ? _stopRecording : _startRecording,
+                  onTap: _isAnalyzing || _changingRecording
+                      ? null
+                      : (_isRecording ? _stopRecording : _startRecording),
                 ),
                 const SizedBox(height: 10),
                 Center(
@@ -273,8 +334,8 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
                     _isRecording
                         ? 'Tap to stop · $_elapsedLabel'
                         : (_recordPath != null
-                            ? 'Last recording: $_elapsedLabel'
-                            : 'Tap the button to start'),
+                              ? 'Last recording: $_elapsedLabel'
+                              : 'Tap the button to start'),
                     style: textTheme.bodySmall?.copyWith(
                       fontSize: 12,
                       color: kText2,
@@ -296,7 +357,7 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
                   _AnalysingCard(textTheme: textTheme),
                 ] else if (_voiceResult != null) ...[
                   Text(
-                    'Detected Emotion',
+                    'Vocal expression estimate',
                     style: textTheme.titleSmall?.copyWith(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -304,7 +365,10 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
                     ),
                   ),
                   const SizedBox(height: 10),
-                  _EmotionResultCard(result: _voiceResult!, textTheme: textTheme),
+                  _EmotionResultCard(
+                    result: _voiceResult!,
+                    textTheme: textTheme,
+                  ),
                   if (_voiceResult!.hasTranscript) ...[
                     const SizedBox(height: 16),
                     _TranscriptCard(
@@ -313,19 +377,24 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
                     ),
                   ],
                   if (_voiceResult!.hasAcousticFeatures) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Vocal Parameters',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: kText2,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _AcousticFeaturesCard(
-                      features: _voiceResult!.acousticFeatures!,
-                      textTheme: textTheme,
+                    ExpansionTile(
+                      title: const Text('Recording measurements (debug)'),
+                      children: [
+                        const SizedBox(height: 16),
+                        Text(
+                          'Vocal Parameters',
+                          style: textTheme.titleSmall?.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: kText2,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _AcousticFeaturesCard(
+                          features: _voiceResult!.acousticFeatures!,
+                          textTheme: textTheme,
+                        ),
+                      ],
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -345,7 +414,7 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
                     },
                   ),
                 ] else ...[
-                  // Before any recording — static placeholder
+                  // Do not display invented measurements before a recording.
                   Text(
                     'Vocal Parameters',
                     style: textTheme.titleSmall?.copyWith(
@@ -355,9 +424,13 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const _VocalParametersCard(),
+                  const Text(
+                    'No measurements yet. Speak naturally for 5–15 seconds in a quiet room. Recording stops at 30 seconds.',
+                  ),
                   const SizedBox(height: 16),
-                  _XaiBoxVocalInsights(textTheme: textTheme),
+                  const Text(
+                    'Voice and facial expressions are supporting clues. Your own mood check-in takes priority.',
+                  ),
                 ],
               ],
             ),
@@ -372,65 +445,48 @@ class _VoiceAnalysisScreenState extends State<VoiceAnalysisScreen>
 
 String _emotionEmoji(String emotion) {
   switch (emotion.toLowerCase()) {
-    case 'angry':   return '😠';
-    case 'disgust': return '🤢';
-    case 'fear':    return '😨';
-    case 'happy':   return '😊';
-    case 'neutral': return '😐';
-    case 'sad':     return '😔';
-    case 'surprise':return '😲';
-    default:        return '🎙';
+    case 'angry':
+      return '😠';
+    case 'disgust':
+      return '🤢';
+    case 'fear':
+      return '😨';
+    case 'happy':
+      return '😊';
+    case 'neutral':
+      return '😐';
+    case 'sad':
+      return '😔';
+    case 'surprise':
+      return '😲';
+    default:
+      return '🎙';
   }
 }
 
 Color _emotionColor(String emotion) {
   switch (emotion.toLowerCase()) {
-    case 'angry':   return const Color(0xFFEF5350);
-    case 'disgust': return const Color(0xFF8D6E63);
-    case 'fear':    return const Color(0xFFAB47BC);
-    case 'happy':   return const Color(0xFF66BB6A);
-    case 'neutral': return const Color(0xFF78909C);
-    case 'sad':     return const Color(0xFF42A5F5);
-    case 'surprise':return const Color(0xFFFFCA28);
-    default:        return kAccent;
-  }
-}
-
-String _emotionInsight(String emotion, double confidence) {
-  final pct = (confidence * 100).toStringAsFixed(0);
-  switch (emotion.toLowerCase()) {
-    case 'happy':
-      return 'Your voice carries a positive, upbeat quality ($pct % confident). '
-          'Elevated pitch variability and energy suggest genuine cheerfulness.';
-    case 'sad':
-      return 'A slower pace and lower energy in your voice indicate sadness '
-          '($pct % confident). Flat intonation is a common vocal marker.';
     case 'angry':
-      return 'Increased vocal tension and higher energy point to anger '
-          '($pct % confident). Short, clipped syllables often accompany this state.';
-    case 'fear':
-      return 'Tremors in vocal energy and a slightly faster rate suggest fear '
-          '($pct % confident). Breathing patterns also tend to shorten under stress.';
+      return const Color(0xFFEF5350);
     case 'disgust':
-      return 'A lowered, tense vocal quality reflects disgust ($pct % confident). '
-          'The model picked up on characteristic downward intonation patterns.';
-    case 'surprise':
-      return 'A sharp rise in pitch and energy suggests surprise '
-          '($pct % confident). Sudden changes in prosody are a key indicator.';
+      return const Color(0xFF8D6E63);
+    case 'fear':
+      return const Color(0xFFAB47BC);
+    case 'happy':
+      return const Color(0xFF66BB6A);
     case 'neutral':
+      return const Color(0xFF78909C);
+    case 'sad':
+      return const Color(0xFF42A5F5);
+    case 'surprise':
+      return const Color(0xFFFFCA28);
     default:
-      return 'Your voice is measured and calm ($pct % confident). '
-          'Steady pitch and moderate energy indicate a balanced emotional state.';
+      return kAccent;
   }
 }
-
-// ── New dynamic widgets ────────────────────────────────────────────────────────
 
 class _TranscriptCard extends StatelessWidget {
-  const _TranscriptCard({
-    required this.transcript,
-    required this.textTheme,
-  });
+  const _TranscriptCard({required this.transcript, required this.textTheme});
 
   final String transcript;
   final TextTheme textTheme;
@@ -449,8 +505,11 @@ class _TranscriptCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.record_voice_over_rounded,
-                  size: 16, color: kAccent3),
+              const Icon(
+                Icons.record_voice_over_rounded,
+                size: 16,
+                color: kAccent3,
+              ),
               const SizedBox(width: 6),
               Text(
                 'What you said',
@@ -507,6 +566,18 @@ class _AcousticFeaturesCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _VocalParameterRow(
+            label: 'Change',
+            value: (features.pitchVariationSemitones ?? 0) / 12,
+            valueLabel: features.pitchVariationLabel,
+            color: kAccent,
+            textTheme: textTheme,
+          ),
+          if (features.pitchLowHz != null && features.pitchHighHz != null)
+            Text(
+              'Measured pitch range: ${features.pitchLowHz!.toStringAsFixed(0)}–${features.pitchHighHz!.toStringAsFixed(0)} Hz',
+            ),
+          const SizedBox(height: 14),
+          _VocalParameterRow(
             label: 'Speed',
             value: features.speechRateNorm,
             valueLabel: features.speechRateLabel,
@@ -525,7 +596,9 @@ class _AcousticFeaturesCard extends StatelessWidget {
           _VocalParameterRow(
             label: 'Energy',
             value: features.energyNorm,
-            valueLabel: features.energyLabel,
+            valueLabel: features.rmsDbfs == null
+                ? features.energyLabel
+                : '${features.rmsDbfs!.toStringAsFixed(0)} dBFS',
             color: kAccent2,
             textTheme: textTheme,
           ),
@@ -572,10 +645,7 @@ class _AnalysingCard extends StatelessWidget {
 }
 
 class _EmotionResultCard extends StatelessWidget {
-  const _EmotionResultCard({
-    required this.result,
-    required this.textTheme,
-  });
+  const _EmotionResultCard({required this.result, required this.textTheme});
 
   final VoiceEmotionResult result;
   final TextTheme textTheme;
@@ -601,14 +671,18 @@ class _EmotionResultCard extends StatelessWidget {
           // Top emotion headline
           Row(
             children: [
-              Text(_emotionEmoji(result.emotion),
-                  style: const TextStyle(fontSize: 36)),
+              Text(
+                _emotionEmoji(result.emotion),
+                style: const TextStyle(fontSize: 36),
+              ),
               const SizedBox(width: 14),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    result.displayLabel,
+                    result.isReliable
+                        ? result.displayLabel
+                        : 'Not enough evidence',
                     style: textTheme.titleMedium?.copyWith(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
@@ -616,7 +690,9 @@ class _EmotionResultCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${(result.confidence * 100).toStringAsFixed(1)} % confidence',
+                    result.isReliable
+                        ? 'Estimated vocal expression, not proof of how you feel.'
+                        : 'Try a clearer recording or use your mood check-in.',
                     style: textTheme.bodySmall?.copyWith(
                       fontSize: 12,
                       color: kText2,
@@ -627,38 +703,50 @@ class _EmotionResultCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          // Confidence bar for top emotion
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: result.confidence,
-              minHeight: 8,
-              backgroundColor: kSurface3,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'All scores',
-            style: textTheme.bodySmall?.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.2,
-              color: kText2,
-            ),
-          ),
-          const SizedBox(height: 10),
-          ...sorted.map(
-            (e) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _VocalParameterRow(
-                label: e.key[0].toUpperCase() + e.key.substring(1),
-                value: e.value,
-                valueLabel: '${(e.value * 100).toStringAsFixed(0)}%',
-                color: _emotionColor(e.key),
-                textTheme: textTheme,
+          ExpansionTile(
+            title: const Text('Model scores & warnings (debug)'),
+            children: [
+              // Confidence bar for top emotion
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: result.confidence.isFinite
+                      ? result.confidence.clamp(0, 1)
+                      : 0,
+                  minHeight: 8,
+                  backgroundColor: kSurface3,
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
               ),
-            ),
+              const SizedBox(height: 18),
+              for (final warning in result.warnings)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(warning),
+                ),
+              Text(
+                'All scores',
+                style: textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.2,
+                  color: kText2,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ...sorted.map(
+                (e) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _VocalParameterRow(
+                    label: e.key[0].toUpperCase() + e.key.substring(1),
+                    value: e.value,
+                    valueLabel: '${(e.value * 100).toStringAsFixed(0)}%',
+                    color: _emotionColor(e.key),
+                    textTheme: textTheme,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -700,7 +788,9 @@ class _VocalInsightBox extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _emotionInsight(result.emotion, result.confidence),
+                  result.isReliable
+                      ? 'Your voice suggests ${result.displayLabel.toLowerCase()}. A neutral voice can still accompany strong feelings. Your own mood report matters more.'
+                      : 'This recording does not give a clear voice-expression estimate. Try clear speech in a quiet place, or tell us how you feel.',
                   style: textTheme.bodySmall?.copyWith(
                     fontSize: 12,
                     color: kText,
@@ -741,7 +831,7 @@ class _UseResultButton extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: Text(
-          'Use this result  →',
+          'Return to my check-in  →',
           style: textTheme.titleSmall?.copyWith(
             fontSize: 15,
             fontWeight: FontWeight.w700,
@@ -821,101 +911,11 @@ class _ErrorBox extends StatelessWidget {
   }
 }
 
-// ── Animated waveform ─────────────────────────────────────────────────────────
-
-class _AnimatedWaveform extends StatelessWidget {
-  const _AnimatedWaveform({
-    required this.controller,
-    this.barCount = 12,
-  });
-
-  final AnimationController controller;
-  final int barCount;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      child: AnimatedBuilder(
-        animation: controller,
-        builder: (context, child) {
-          return _WaveformControllerScope(
-            value: controller.value,
-            child: child!,
-          );
-        },
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: List.generate(
-            barCount,
-            (i) => _WaveformBar(index: i, total: barCount),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// Need to pass controller value to bars. Use InheritedWidget or pass in build.
-// Simpler: make _AnimatedWaveform a StatefulWidget that has the controller and in build
-// uses AnimatedBuilder, then Row of bars that take controller and index.
-class _WaveformControllerScope extends InheritedWidget {
-  const _WaveformControllerScope({
-    required this.value,
-    required super.child,
-  });
-
-  final double value;
-
-  static double of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<_WaveformControllerScope>();
-    return scope?.value ?? 0.0;
-  }
-
-  @override
-  bool updateShouldNotify(_WaveformControllerScope oldWidget) =>
-      value != oldWidget.value;
-}
-
-class _WaveformBar extends StatelessWidget {
-  const _WaveformBar({required this.index, required this.total});
-
-  final int index;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final value = _WaveformControllerScope.of(context);
-    // Stagger: phase = (value + index/total) % 1.0, scaleY 0.3 + 0.7 * curve(phase)
-    final phase = (value + index / total) % 1.0;
-    final scaleY = 0.3 + 0.7 * (math.sin(phase * math.pi * 2) + 1) / 2;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Container(
-          width: 4,
-          height: 32 * scaleY,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(2),
-            gradient: kGradPrimary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _RecordStopButton extends StatelessWidget {
-  const _RecordStopButton({
-    required this.isRecording,
-    required this.onTap,
-  });
+  const _RecordStopButton({required this.isRecording, required this.onTap});
 
   final bool isRecording;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1004,59 +1004,6 @@ class _ReplayBar extends StatelessWidget {
   }
 }
 
-class _VocalParametersCard extends StatelessWidget {
-  const _VocalParametersCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kSurface2,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
-      ),
-      child: Column(
-        children: [
-          _VocalParameterRow(
-            label: 'Pitch',
-            value: 0.6,
-            valueLabel: 'Medium',
-            color: kAccent,
-            textTheme: textTheme,
-          ),
-          const SizedBox(height: 14),
-          _VocalParameterRow(
-            label: 'Speed',
-            value: 0.5,
-            valueLabel: 'Moderate',
-            color: kAccent3,
-            textTheme: textTheme,
-          ),
-          const SizedBox(height: 14),
-          _VocalParameterRow(
-            label: 'Pauses',
-            value: 0.2,
-            valueLabel: '3',
-            color: kAccent4,
-            textTheme: textTheme,
-          ),
-          const SizedBox(height: 14),
-          _VocalParameterRow(
-            label: 'Energy',
-            value: 0.75,
-            valueLabel: 'High',
-            color: kAccent2,
-            textTheme: textTheme,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _VocalParameterRow extends StatelessWidget {
   const _VocalParameterRow({
     required this.label,
@@ -1065,123 +1012,36 @@ class _VocalParameterRow extends StatelessWidget {
     required this.color,
     required this.textTheme,
   });
-
-  final String label;
+  final String label, valueLabel;
   final double value;
-  final String valueLabel;
   final Color color;
   final TextTheme textTheme;
-
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 64,
-          child: Text(
-            label,
-            style: textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              color: kText2,
-            ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      SizedBox(
+        width: 64,
+        child: Text(label, style: textTheme.bodySmall?.copyWith(color: kText2)),
+      ),
+      Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: value.isFinite ? value.clamp(0, 1) : 0,
+            backgroundColor: kSurface3,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
         ),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: value,
-              backgroundColor: kSurface3,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Text(
+      ),
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 118,
+        child: Text(
           valueLabel,
-          style: textTheme.bodySmall?.copyWith(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: kText,
-          ),
+          textAlign: TextAlign.end,
+          style: textTheme.bodySmall?.copyWith(color: kText),
         ),
-      ],
-    );
-  }
-}
-
-class _XaiBoxVocalInsights extends StatelessWidget {
-  const _XaiBoxVocalInsights({required this.textTheme});
-
-  final TextTheme textTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: kGradTeal,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withValues(alpha: 0.4)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('🔍', style: TextStyle(fontSize: 20)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Vocal insights',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                RichText(
-                  text: TextSpan(
-                    style: textTheme.bodySmall?.copyWith(
-                      fontSize: 12,
-                      color: kText,
-                    ),
-                    children: [
-                      const TextSpan(
-                        text: 'Steady pace and ',
-                      ),
-                      TextSpan(
-                        text: 'moderate pitch',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: kAccent4,
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                      const TextSpan(
-                        text: ' suggest you’re relatively calm. A few ',
-                      ),
-                      TextSpan(
-                        text: 'pauses',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: kAccent4,
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                      const TextSpan(
-                        text: ' may indicate you’re choosing your words carefully.',
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ],
+  );
 }

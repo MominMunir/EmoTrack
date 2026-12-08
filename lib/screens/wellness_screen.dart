@@ -1,196 +1,120 @@
 import 'package:flutter/material.dart';
 
+import '../services/account_service.dart';
+import '../services/emotion_state_service.dart';
+import '../services/insights_analytics_service.dart';
+import '../services/wellness_exercises.dart';
 import '../theme/colors.dart';
-import '../widgets/bottom_nav_bar.dart';
 import '../widgets/exercise_card.dart';
+import 'cbt_exercise_screen.dart';
 
-class WellnessScreen extends StatefulWidget {
-  const WellnessScreen({super.key, this.showNavBar = true});
+class WellnessScreen extends StatelessWidget {
+  const WellnessScreen({
+    super.key,
+    this.showNavBar = true,
+    this.initialExercise,
+  });
 
+  /// The standalone route shows a back button. MainShell owns the tab bar.
   final bool showNavBar;
+  final WellnessExercise? initialExercise;
 
   @override
-  State<WellnessScreen> createState() => _WellnessScreenState();
-}
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([
+      AccountService.instance,
+      EmotionStateService.instance,
+    ]),
+    builder: (context, _) {
+      final emotion = _recentEmotion();
+      final recommended =
+          initialExercise ?? WellnessExercise.recommendedFor(emotion);
+      void open(WellnessExercise exercise, {String? target}) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => CbtExerciseScreen(
+              intervention: exercise.intervention(emotion: target),
+            ),
+          ),
+        );
+      }
 
-class _WellnessScreenState extends State<WellnessScreen> {
-  int _navIndex = 2; // Wellness tab active
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: Column(
+      return Scaffold(
+        backgroundColor: kBg,
+        appBar: AppBar(
+          title: const Text('Wellness'),
+          automaticallyImplyLeading: showNavBar,
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Wellness',
-                  style: textTheme.headlineSmall?.copyWith(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: kText,
-                  ),
+            Card(
+              child: ListTile(
+                title: Text(recommended.title),
+                subtitle: Text(
+                  initialExercise == null && emotion != null
+                      ? 'Suggested after your recent $emotion check-in'
+                      : recommended.description,
+                ),
+                trailing: const Icon(Icons.play_circle_outline),
+                onTap: () => open(
+                  recommended,
+                  target: initialExercise == null ? emotion : null,
                 ),
               ),
             ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _HeroExerciseCard(),
-                    const SizedBox(height: 24),
-                    Text(
-                      'ALL EXERCISES',
-                      style: textTheme.labelSmall?.copyWith(
-                        fontSize: 11,
-                        letterSpacing: 2.0,
-                        color: kText3,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const ExerciseCard(
-                      icon: Icons.self_improvement_rounded,
-                      title: 'Breathing',
-                      description: 'Calm your nervous system with guided breath.',
-                      duration: '4 min',
-                    ),
-                    const SizedBox(height: 10),
-                    const ExerciseCard(
-                      icon: Icons.psychology_rounded,
-                      title: 'Cognitive Reframing',
-                      description: 'Challenge unhelpful thoughts step by step.',
-                      duration: '6 min',
-                    ),
-                    const SizedBox(height: 10),
-                    const ExerciseCard(
-                      icon: Icons.landscape_rounded,
-                      title: 'Grounding',
-                      description: '5-4-3-2-1 sensory grounding technique.',
-                      duration: '5 min',
-                    ),
-                    const SizedBox(height: 10),
-                    const ExerciseCard(
-                      icon: Icons.edit_note_rounded,
-                      title: 'Gratitude Journal',
-                      description: 'Short prompts to notice what went well.',
-                      duration: '3 min',
-                    ),
-                    const SizedBox(height: 10),
-                    const ExerciseCard(
-                      icon: Icons.accessibility_new_rounded,
-                      title: 'Body Scan',
-                      description: 'Scan for tension from head to toe.',
-                      duration: '7 min',
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              ),
+            const SizedBox(height: 20),
+            Text(
+              'All exercises',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-            if (widget.showNavBar)
-              BottomNavBar(
-                currentIndex: _navIndex,
-                onItemSelected: (i) => setState(() => _navIndex = i),
-                onFabTap: () {},
+            for (final exercise in WellnessExercise.values)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: ExerciseCard(
+                  icon: _icon(exercise),
+                  title: exercise.label,
+                  description: exercise.description,
+                  duration: '${exercise.minutes} min',
+                  onTap: () => open(exercise),
+                ),
               ),
           ],
         ),
-      ),
+      );
+    },
+  );
+
+  static String? _recentEmotion() {
+    final snapshot = EmotionStateService.instance.latest;
+    if (snapshot != null) return snapshot.label;
+    final account = AccountService.instance;
+    final candidates = <Map<String, dynamic>>[];
+    for (final kind in const ['checkin', 'fusion']) {
+      for (final record in account.ofKind(kind)) {
+        if (InsightsAnalyticsService.observation(record) == null ||
+            InsightsAnalyticsService.capturedAt(record) == null) {
+          continue;
+        }
+        candidates.add(record);
+        break;
+      }
+    }
+    candidates.sort(
+      (a, b) => InsightsAnalyticsService.capturedAt(
+        b,
+      )!.compareTo(InsightsAnalyticsService.capturedAt(a)!),
     );
+    return candidates.isEmpty
+        ? null
+        : InsightsAnalyticsService.observation(candidates.first)?.emotion;
   }
-}
 
-class _HeroExerciseCard extends StatelessWidget {
-  const _HeroExerciseCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: kAccent3.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withValues(alpha: 0.6)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text('⚡', style: TextStyle(fontSize: 16)),
-              const SizedBox(width: 6),
-              Text(
-                'Recommended For You',
-                style: textTheme.labelMedium?.copyWith(
-                  fontSize: 11,
-                  letterSpacing: 1.2,
-                  fontWeight: FontWeight.w600,
-                  color: kAccent3,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Box Breathing',
-            style: textTheme.titleLarge?.copyWith(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: kText,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Match your breath to a 4-4-4-4 cycle. Ideal when you feel scattered or anxious.',
-            style: textTheme.bodySmall?.copyWith(
-              fontSize: 13,
-              height: 1.45,
-              color: kText2,
-            ),
-          ),
-          const SizedBox(height: 14),
-          GestureDetector(
-            onTap: () {},
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: kAccent3.withValues(alpha: 0.25),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: kAccent3),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.play_arrow_rounded,
-                    size: 20,
-                    color: kAccent3,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Start Exercise · 3 min',
-                    style: textTheme.titleSmall?.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: kAccent3,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  static IconData _icon(WellnessExercise exercise) => switch (exercise) {
+    WellnessExercise.breathing => Icons.self_improvement_rounded,
+    WellnessExercise.reframing => Icons.psychology_rounded,
+    WellnessExercise.grounding => Icons.landscape_rounded,
+    WellnessExercise.gratitude => Icons.edit_note_rounded,
+    WellnessExercise.bodyScan => Icons.accessibility_new_rounded,
+  };
 }

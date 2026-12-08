@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../services/account_service.dart';
+import '../services/insights_analytics_service.dart';
 import '../theme/colors.dart';
-import '../widgets/bottom_nav_bar.dart';
-import '../widgets/trend_badge.dart';
+import 'wellness_report_screen.dart';
 
 class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key, this.showNavBar = true});
 
+  /// The standalone route shows a back button. MainShell owns the tab bar.
   final bool showNavBar;
 
   @override
@@ -14,382 +16,313 @@ class InsightsScreen extends StatefulWidget {
 }
 
 class _InsightsScreenState extends State<InsightsScreen> {
-  int _navIndex = 1; // Insights tab active
+  final _account = AccountService.instance;
+  InsightsRange _range = InsightsRange.week;
+  final _rangeCache = <InsightsRange, InsightsAnalysis>{};
+  List<Map<String, dynamic>>? _lastRecords;
+  DateTime? _lastDay;
+  String? _lastScope;
+  bool _includeForecast = false;
+
+  InsightsAnalysis _analysis() {
+    final records = _account.records;
+    final now = DateTime.now();
+    final day = InsightsAnalyticsService.calendarDay(now);
+    final scope = _account.scope;
+    if (_lastScope != scope) {
+      _lastScope = scope;
+      _includeForecast = false;
+      _rangeCache.clear();
+    }
+    if (!identical(records, _lastRecords) || day != _lastDay) {
+      _rangeCache.clear();
+      _lastRecords = records;
+      _lastDay = day;
+    }
+    return _rangeCache.putIfAbsent(
+      _range,
+      () => const InsightsAnalyticsService().analyze(
+        records,
+        range: _range,
+        now: now,
+        includeForecast: _includeForecast,
+      ),
+    );
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: Column(
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _account,
+    builder: (context, _) {
+      final analysis = _analysis();
+      final score = analysis.score;
+      final trend = analysis.trend;
+      final total = analysis.selfReports + analysis.modelEstimates;
+      final distribution = analysis.distribution.entries.toList()
+        ..sort(
+          (a, b) => a.value == b.value
+              ? a.key.compareTo(b.key)
+              : b.value.compareTo(a.value),
+        );
+      return Scaffold(
+        backgroundColor: kBg,
+        appBar: AppBar(
+          title: const Text('Insights'),
+          automaticallyImplyLeading: widget.showNavBar,
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Your Insights',
-                    style: textTheme.headlineSmall?.copyWith(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: kText,
+            DropdownButtonFormField<InsightsRange>(
+              initialValue: _range,
+              decoration: const InputDecoration(labelText: 'History range'),
+              items: [
+                for (final range in InsightsRange.values)
+                  DropdownMenuItem(value: range, child: Text(range.label)),
+              ],
+              onChanged: (range) {
+                if (range != null) setState(() => _range = range);
+              },
+            ),
+            const SizedBox(height: 14),
+            _InsightCard(
+              title: 'Wellness score',
+              children: [
+                Text(
+                  score == null
+                      ? 'Insufficient history'
+                      : '${score.round()} / 100',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                Text(
+                  '${analysis.checkins.length} check-ins across ${analysis.daily.length} days with a scored mood',
+                ),
+                if (score == null)
+                  const Text('Log moods on at least two different days.')
+                else ...[
+                  if (analysis.delta case final delta?)
+                    Text(
+                      '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} points vs. the previous window',
+                    )
+                  else if (_range != InsightsRange.all)
+                    const Text(
+                      'Insufficient history for a previous-window comparison',
+                    ),
+                  const SizedBox(height: 12),
+                  Semantics(
+                    label:
+                        'Daily wellness scores. Expand Daily scores for values.',
+                    child: SizedBox(
+                      height: 96,
+                      width: double.infinity,
+                      child: CustomPaint(painter: _DailyPlot(analysis.daily)),
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () {},
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: kSurface2,
-                        borderRadius: BorderRadius.circular(50),
-                        border: Border.all(color: kBorder),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'This Week',
-                            style: textTheme.bodySmall?.copyWith(
-                              fontSize: 12,
-                              color: kText,
-                            ),
+                  ExpansionTile(
+                    title: const Text('Daily scores'),
+                    tilePadding: EdgeInsets.zero,
+                    children: [
+                      for (final point in analysis.daily.reversed.take(30))
+                        ListTile(
+                          dense: true,
+                          title: Text(
+                            point.day.toIso8601String().split('T').first,
                           ),
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: kText2,
-                          ),
-                        ],
-                      ),
-                    ),
+                          trailing: Text('${point.score.round()} / 100'),
+                        ),
+                      if (analysis.daily.length > 30)
+                        const Text('Showing the 30 most recent scored days.'),
+                    ],
                   ),
                 ],
-              ),
+              ],
             ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _WellnessScoreCard(),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Emotion Distribution',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: kText2,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const _EmotionDistributionCard(),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Predictive Forecast',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: kText2,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const _PredictiveForecastCard(),
-                    const SizedBox(height: 24),
-                    _SectionLabel(textTheme: textTheme),
-                    const SizedBox(height: 10),
-                    const _TriggersCard(),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              ),
-            ),
-            if (widget.showNavBar)
-              BottomNavBar(
-                currentIndex: _navIndex,
-                onItemSelected: (i) => setState(() => _navIndex = i),
-                onFabTap: () {},
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({required this.textTheme});
-
-  final TextTheme textTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      'AI-DETECTED TRIGGERS',
-      style: textTheme.labelSmall?.copyWith(
-        fontSize: 11,
-        letterSpacing: 2.0,
-        color: kText3,
-      ),
-    );
-  }
-}
-
-class _WellnessScoreCard extends StatelessWidget {
-  const _WellnessScoreCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    const values = [0.5, 0.6, 0.65, 0.55, 0.72, 0.68, 0.78];
-    const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kSurface2,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Overall Wellness Score',
-                style: textTheme.titleSmall?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: kText,
-                ),
-              ),
-              const TrendBadge(
-                label: '+12%',
-                direction: TrendDirection.up,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 80,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: List.generate(
-                labels.length,
-                (i) => Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Container(
-                      width: 20,
-                      height: 56 * values[i],
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(4),
-                        gradient: LinearGradient(
-                          colors: [
-                            kAccent3.withValues(alpha: 0.5),
-                            kAccent3,
-                          ],
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      labels[i],
-                      style: textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
-                        color: kText3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmotionDistributionCard extends StatelessWidget {
-  const _EmotionDistributionCard();
-
-  static const _emotions = [
-    ('Calm', kCalm),
-    ('Happy', kHappy),
-    ('Anxious', kAnxious),
-    ('Sad', kSad),
-    ('Angry', kAngry),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kSurface2,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
-      ),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: _emotions.map((e) {
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: e.$2.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(50),
-              border: Border.all(color: e.$2.withValues(alpha: 0.5)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            _InsightCard(
+              title: 'Emotion distribution',
               children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: e.$2,
-                    shape: BoxShape.circle,
+                if (total == 0)
+                  const Text('No mood labels logged for this range.')
+                else ...[
+                  Text(
+                    '${analysis.selfReports} self-reported · ${analysis.modelEstimates} model estimates',
                   ),
-                ),
-                const SizedBox(width: 8),
+                  for (final entry in distribution)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(entry.key),
+                      subtitle: LinearProgressIndicator(
+                        value: entry.value / total,
+                      ),
+                      trailing: Text(
+                        '${entry.value} · ${(100 * entry.value / total).round()}%',
+                      ),
+                    ),
+                ],
+              ],
+            ),
+            _InsightCard(
+              title: 'Mood trend',
+              children: [
                 Text(
-                  e.$1,
-                  style: textTheme.bodySmall?.copyWith(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: kText,
+                  trend.direction == TrendDirection.insufficient
+                      ? 'Insufficient history'
+                      : '${trend.direction.name.capitalize} · ${trend.variable! ? 'variable baseline' : 'steadier baseline'}',
+                ),
+                if (trend.earlyDecline)
+                  Text(
+                    trend.suddenDrop
+                        ? 'Recent drop in logged scores'
+                        : 'Early decline in logged scores',
                   ),
+                Text(trend.prompt),
+                const Text(InsightsAnalyticsService.trendDisclosure),
+              ],
+            ),
+            _InsightCard(
+              title: 'Next-day wellness estimate',
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Use my saved self-reports for an estimate',
+                  ),
+                  value: _includeForecast,
+                  onChanged: (value) => setState(() {
+                    _includeForecast = value;
+                    _rangeCache.clear();
+                  }),
+                ),
+                if (analysis.forecast case final forecast?) ...[
+                  Text(
+                    '${forecast.score.round()} / 100 for '
+                    '${forecast.day.toIso8601String().split('T').first}',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  Text(
+                    'Historical average error: '
+                    '${forecast.backtestError.toStringAsFixed(1)} points over '
+                    '${forecast.backtestDays} earlier days.',
+                  ),
+                ] else if (_includeForecast)
+                  const Text(
+                    'No estimate yet. Log today’s mood and keep logging regularly '
+                    'to build a history with enough reliable observations.',
+                  ),
+                const Text(
+                  'Uses recent self-reported moods. It estimates a logged score '
+                  'on the app’s scale and cannot predict health outcomes.',
                 ),
               ],
             ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
-class _PredictiveForecastCard extends StatelessWidget {
-  const _PredictiveForecastCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kAccent3.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent3.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        'Based on your patterns this week, your emotional baseline is likely to stay stable. A slight dip may occur mid-week—consider scheduling a short check-in on Wednesday.',
-        style: textTheme.bodySmall?.copyWith(
-          fontSize: 13,
-          height: 1.5,
-          color: kText,
+            _InsightCard(
+              title: 'Context patterns',
+              children: [
+                if (analysis.triggers.isEmpty)
+                  const Text('No trigger categories logged for this range.'),
+                for (final trigger in analysis.triggers)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(trigger.category.label),
+                    subtitle: Text(
+                      '${trigger.count} check-ins'
+                      '${trigger.emotions.isEmpty ? '' : ' · most common: ${trigger.emotions.join(', ')}'}',
+                    ),
+                  ),
+                for (final pattern in analysis.recurringContexts)
+                  ListTile(
+                    leading: const Icon(Icons.repeat),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${pattern.category.label} and lower scores'),
+                    subtitle: Text(
+                      'Average ${pattern.taggedMean.round()}/100 on '
+                      '${pattern.taggedDays} days with this tag, compared with '
+                      '${pattern.comparisonMean.round()}/100 on '
+                      '${pattern.comparisonDays} days without it.',
+                    ),
+                  ),
+                if (analysis.recurringContexts.isNotEmpty)
+                  const Text(
+                    'These comparisons show associations in your logs.',
+                  ),
+              ],
+            ),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const WellnessReportScreen()),
+              ),
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('Generate & Share Wellness Report'),
+            ),
+          ],
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
-class _TriggersCard extends StatelessWidget {
-  const _TriggersCard();
+extension on String {
+  String get capitalize => '${this[0].toUpperCase()}${substring(1)}';
+}
 
-  static const _triggers = [
-    ('📅', 'Work Deadlines', 8),
-    ('😴', 'Poor Sleep', 5),
-    ('🌅', 'Morning Routine', 3),
-  ];
+class _InsightCard extends StatelessWidget {
+  const _InsightCard({required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    final maxCount = _triggers.map((t) => t.$3).reduce((a, b) => a > b ? a : b);
-
-    return Container(
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    child: Padding(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kSurface2,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
-      ),
       child: Column(
-        children: _triggers.asMap().entries.map((entry) {
-          final i = entry.key;
-          final (emoji, name, count) = entry.value;
-          final barValue = maxCount > 0 ? count / maxCount : 0.0;
-          final showDivider = i < _triggers.length - 1;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(emoji, style: const TextStyle(fontSize: 20)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      name,
-                      style: textTheme.titleSmall?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: kText,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '$count',
-                    style: textTheme.bodySmall?.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: kText2,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: SizedBox(
-                  height: 6,
-                  width: double.infinity,
-                  child: LinearProgressIndicator(
-                    value: barValue,
-                    backgroundColor: kSurface3,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      i == 0 ? kAccent : (i == 1 ? kAccent4 : kAccent3),
-                    ),
-                  ),
-                ),
-              ),
-              if (showDivider) const SizedBox(height: 14),
-              if (showDivider)
-                Divider(height: 1, color: kBorder.withValues(alpha: 0.8)),
-              if (showDivider) const SizedBox(height: 14),
-            ],
-          );
-        }).toList(),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          ...children,
+        ],
       ),
+    ),
+  );
+}
+
+class _DailyPlot extends CustomPainter {
+  const _DailyPlot(this.daily);
+  final List<DailyWellnessScore> daily;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final first = daily.first.day;
+    final span = daily.last.day.difference(first).inDays;
+    const padding = 4.0;
+    final path = Path();
+    final dot = Paint()..color = kAccent;
+    for (var i = 0; i < daily.length; i++) {
+      final point = daily[i];
+      final x =
+          padding +
+          point.day.difference(first).inDays /
+              span *
+              (size.width - 2 * padding);
+      final y = padding + (1 - point.score / 100) * (size.height - 2 * padding);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+      canvas.drawCircle(Offset(x, y), 3, dot);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = kAccent
+        ..strokeWidth = 2
+        ..style = PaintingStyle.stroke,
     );
   }
+
+  @override
+  bool shouldRepaint(_DailyPlot oldDelegate) => oldDelegate.daily != daily;
 }

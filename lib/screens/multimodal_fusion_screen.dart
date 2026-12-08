@@ -1,398 +1,209 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-
-import '../theme/colors.dart';
-import '../widgets/back_top_bar.dart';
-import '../widgets/bottom_nav_bar.dart';
-import '../widgets/primary_button.dart';
-import '../widgets/xai_box.dart';
+import '../services/account_service.dart';
+import '../models/multimodal_models.dart';
+import '../services/emotion_state_service.dart';
+import 'emotion_checkin_screen.dart';
+import 'voice_analysis_screen.dart';
+import 'face_scan_screen.dart';
+import 'eye_head_tracking_screen.dart';
+import 'video_checkin_screen.dart';
+import '../widgets/fusion_summary.dart';
 
 class MultimodalFusionScreen extends StatefulWidget {
   const MultimodalFusionScreen({super.key});
-
   @override
   State<MultimodalFusionScreen> createState() => _MultimodalFusionScreenState();
 }
 
 class _MultimodalFusionScreenState extends State<MultimodalFusionScreen> {
-  int _navIndex = 0;
-
+  final _state = EmotionStateService.instance;
+  FusionResult? _result;
+  bool _saving = false;
+  Timer? _refreshTimer;
+  List<Map<String, dynamic>> _saved = [];
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20),
-              child: BackTopBar(title: 'Multimodal Fusion'),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _FusedResultHero(textTheme: textTheme),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Signal Weight Breakdown',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: kText2,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const _SignalWeightCard(),
-                    const SizedBox(height: 18),
-                    const _DiscrepancyNoticeCard(),
-                    const SizedBox(height: 16),
-                    const XaiBox(
-                      title: 'How audio + visuals combine',
-                      body:
-                          'Your tone suggests calm focus while micro facial cues show brief spikes of tension. EmoTrack weights text and voice more heavily when they agree and visual signals are subtle.',
-                    ),
-                    const SizedBox(height: 28),
-                    const PrimaryButton(
-                      label: 'Save Fusion Report',
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            BottomNavBar(
-              currentIndex: _navIndex,
-              onItemSelected: (i) {
-                setState(() => _navIndex = i);
-                // Prototype: only this screen is shown.
-              },
-              onFabTap: () {
-                // Prototype only.
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+  void initState() {
+    super.initState();
+    _refresh();
+    _load();
+    AccountService.instance.addListener(_accountChanged);
+    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) setState(_refresh);
+    });
   }
-}
 
-class _FusedResultHero extends StatelessWidget {
-  const _FusedResultHero({required this.textTheme});
+  @override
+  void dispose() {
+    AccountService.instance.removeListener(_accountChanged);
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
 
-  final TextTheme textTheme;
+  void _refresh() {
+    _result = _state.generateFusion();
+  }
+
+  Future<void> _load() async {
+    try {
+      final saved = AccountService.instance.ofKind('fusion');
+      if (mounted) setState(() => _saved = saved);
+    } catch (_) {
+      if (mounted) _message('Saved reports could not be loaded.');
+    }
+  }
+
+  void _accountChanged() {
+    if (mounted) unawaited(_load());
+  }
+
+  Future<void> _collect(Widget screen) async {
+    final settings = AccountService.instance.profile;
+    if ((screen is VoiceAnalysisScreen && settings['voiceEnabled'] == false) ||
+        (screen is VideoCheckinScreen &&
+            (settings['cameraEnabled'] == false ||
+                settings['voiceEnabled'] == false)) ||
+        ((screen is FaceScanScreen || screen is EyeHeadTrackingScreen) &&
+            settings['cameraEnabled'] == false)) {
+      _message('Enable this analysis in Profile first.');
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    if (mounted) setState(_refresh);
+  }
+
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  Future<void> _save() async {
+    final result = _result;
+    if (result == null || _saving) return;
+    setState(() => _saving = true);
+    try {
+      await AccountService.instance.saveRecord(
+        'fusion',
+        result.toJson(),
+        id: 'fusion_${result.capturedAt.microsecondsSinceEpoch}',
+      );
+      await _load();
+      if (mounted) _message(AccountService.instance.syncLabel);
+    } catch (_) {
+      if (mounted) _message('Could not save the report. Please retry.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent.withValues(alpha: 0.25)),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF1A1D2E), Color(0xFF1E1626)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Stack(
+    final result = _result;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Multimodal Analysis')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
         children: [
-          Positioned(
-            right: -30,
-            top: -30,
-            child: Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    kAccent.withValues(alpha: 0.4),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
+          FilledButton.icon(
+            onPressed: () => _collect(const VideoCheckinScreen()),
+            icon: const Icon(Icons.video_camera_front),
+            label: const Text('One recording · Video check-in'),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          OutlinedButton.icon(
+            onPressed: () => _collect(const VideoCheckinScreen()),
+            icon: const Icon(Icons.video_library),
+            label: const Text('Upload video · up to 35 seconds'),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Collect signals about the same moment. Evidence expires after five minutes.',
+          ),
+          Wrap(
+            spacing: 8,
             children: [
-              Text(
-                'Fused Emotional State',
-                style: textTheme.bodySmall?.copyWith(
-                  fontSize: 12,
-                  color: kText2,
-                ),
+              ActionChip(
+                label: const Text('Text check-in'),
+                onPressed: () => _collect(const EmotionCheckInScreen()),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      gradient: kGradPrimary,
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      '🙂',
-                      style: TextStyle(fontSize: 30),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Calm · Focused',
-                        style: textTheme.titleMedium?.copyWith(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: kText,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Fusion confidence 82%',
-                        style: textTheme.bodySmall?.copyWith(
-                          fontSize: 12,
-                          color: kText2,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              ActionChip(
+                label: const Text('Voice'),
+                onPressed: () => _collect(const VoiceAnalysisScreen()),
               ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: const [
-                  _SignalPill(
-                    label: 'Text ✓',
-                    color: kAccent,
-                  ),
-                  _SignalPill(
-                    label: 'Voice ✓',
-                    color: kAccent3,
-                  ),
-                  _SignalPill(
-                    label: 'Face ✓',
-                    color: kAccent2,
-                  ),
-                  _SignalPill(
-                    label: 'Eye+Head ✓',
-                    color: kAccent4,
-                  ),
-                ],
+              ActionChip(
+                label: const Text('Face'),
+                onPressed: () => _collect(const FaceScanScreen()),
+              ),
+              ActionChip(
+                label: const Text('Eye & head'),
+                onPressed: () => _collect(const EyeHeadTrackingScreen()),
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SignalPill extends StatelessWidget {
-  const _SignalPill({
-    required this.label,
-    required this.color,
-  });
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(50),
-        border: Border.all(color: color.withValues(alpha: 0.7)),
-      ),
-      child: Text(
-        label,
-        style: textTheme.bodySmall?.copyWith(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
-class _SignalWeightCard extends StatelessWidget {
-  const _SignalWeightCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    final rows = [
-      ('Text', 0.35, kAccent),
-      ('Voice', 0.30, kAccent3),
-      ('Face', 0.20, kAccent2),
-      ('Eye+Head', 0.15, kAccent4),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kSurface2,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
-      ),
-      child: Column(
-        children: rows
-            .map(
-              (row) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: _SignalWeightRow(
-                  label: row.$1,
-                  value: row.$2,
-                  color: row.$3,
-                  textTheme: textTheme,
+          ..._state.evidence.map(
+            (e) => ListTile(
+              title: Text(e.modality),
+              subtitle: Text('Captured ${e.capturedAt.toLocal()}'),
+            ),
+          ),
+          OutlinedButton(
+            onPressed: () => setState(_refresh),
+            child: const Text('Refresh analysis'),
+          ),
+          if (result == null)
+            const Text('Collect a valid text, voice or face signal to begin.')
+          else ...[
+            const SizedBox(height: 16),
+            FusionSummary(result: result, showObservations: true),
+            for (final signal in result.modalityLeaders.entries)
+              ListTile(
+                title: Text(
+                  signal.key == 'text'
+                      ? 'Emotion in your words'
+                      : signal.key == 'voice'
+                      ? 'Voice expression'
+                      : 'Facial expression',
                 ),
+                subtitle: Text(signal.value),
               ),
-            )
-            .toList(),
-      ),
-    );
-  }
-}
-
-class _SignalWeightRow extends StatelessWidget {
-  const _SignalWeightRow({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.textTheme,
-  });
-
-  final String label;
-  final double value;
-  final Color color;
-  final TextTheme textTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 70,
-          child: Text(
-            label,
-            style: textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              color: kText2,
-            ),
-          ),
-        ),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final w = value.clamp(0.0, 1.0) * constraints.maxWidth;
-                return Container(
-                  height: 8,
-                  decoration: const BoxDecoration(color: kSurface3),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(
-                      width: w,
-                      height: 8,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          gradient: LinearGradient(
-                            colors: [
-                              color.withValues(alpha: 0.3),
-                              color,
-                            ],
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          '${(value * 100).round()}%',
-          style: textTheme.bodySmall?.copyWith(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: kText,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _DiscrepancyNoticeCard extends StatelessWidget {
-  const _DiscrepancyNoticeCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: kAccent4.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kAccent4.withValues(alpha: 0.8)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            '⚠️',
-            style: TextStyle(fontSize: 20),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            ExpansionTile(
+              title: const Text('Detailed observations (debug)'),
               children: [
-                Text(
-                  'Small discrepancy detected',
-                  style: textTheme.titleSmall?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: kText,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Text and voice suggest calm focus while facial signals show brief moments of tension. EmoTrack flags this so you can reflect on any mismatch between how you feel and how you appear.',
-                  style: textTheme.bodySmall?.copyWith(
-                    fontSize: 12,
-                    color: kText2,
-                  ),
-                ),
+                for (final evidence in _state.evidence)
+                  if (result.weights.containsKey(evidence.modality))
+                    for (final observation in evidence.observations)
+                      Text('${evidence.modality}: $observation'),
               ],
             ),
+            ElevatedButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Saving…' : 'Save Fusion Report'),
+            ),
+          ],
+          const SizedBox(height: 20),
+          Text('Saved reports · ${AccountService.instance.displayName}'),
+          Text(AccountService.instance.syncLabel),
+          ..._saved.map(
+            (report) => ListTile(
+              title: Text('${report['emotion']}'),
+              subtitle: Text('${report['capturedAt']}'),
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: Text('${report['emotion']}'),
+                  content: SingleChildScrollView(
+                    child: Text(
+                      (report['explanations'] as List? ?? []).join('\n\n'),
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 }
-

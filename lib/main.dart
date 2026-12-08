@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'services/vision_emotion_runtime.dart';
-import 'screens/auth_screen.dart';
+import 'screens/account_gate.dart';
+import 'services/account_service.dart';
 import 'screens/splash_screen.dart';
 import 'theme/colors.dart';
 import 'theme/text_styles.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await VisionEmotionRuntime.init();
+  await AccountService.instance.initialize();
   runApp(const EmoTrackApp());
 }
 
@@ -63,7 +63,7 @@ class _EmoTrackAppState extends State<EmoTrackApp> {
               ? const SizedBox.shrink()
               : isFirstLaunch
                   ? const SplashScreen()
-                  : const AuthScreen(),
+                  : const AccountGate(),
         );
       },
     );

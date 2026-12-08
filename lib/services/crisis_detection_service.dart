@@ -15,6 +15,10 @@ class CrisisDetectionService {
     'can\'t go on',
   ];
 
+  static final _highRiskWording = RegExp(
+    r'\b(?:' + _highRiskKeywords.map(RegExp.escape).join('|') + r')\b',
+  );
+
   CrisisAssessment assess({
     required double intensity,
     required String? primaryEmotion,
@@ -28,14 +32,17 @@ class CrisisDetectionService {
 
     final label = (primaryEmotion ?? '').toLowerCase();
     final confidence = (primaryConfidence ?? 0.0).clamp(0.0, 1.0);
-    final text = (userText ?? '').toLowerCase();
+    final text = (userText ?? '').toLowerCase().replaceAll('’', "'");
 
-    if (_highRiskKeywords.any((k) => text.contains(k))) {
+    if (_highRiskWording.hasMatch(text)) {
       score += 0.55;
       contributors.add('High-risk wording detected in text input');
     }
 
-    if (label == 'sadness' || label == 'fear' || label == 'anger' || label == 'disgust') {
+    if (label == 'sadness' ||
+        label == 'fear' ||
+        label == 'anger' ||
+        label == 'disgust') {
       score += 0.18 * confidence;
       contributors.add('Primary emotion indicates elevated distress ($label)');
     }
@@ -47,19 +54,23 @@ class CrisisDetectionService {
       score += 0.10;
     }
 
-    if (voiceResult != null) {
+    if (voiceResult != null && voiceResult.isReliable) {
       final v = voiceResult.emotion.toLowerCase();
       if (v == 'sad' || v == 'fear' || v == 'angry') {
         score += 0.10 * voiceResult.confidence.clamp(0.0, 1.0);
-        contributors.add('Voice signal indicates distress (${voiceResult.displayLabel})');
+        contributors.add(
+          'Supporting vocal expression estimate: ${voiceResult.displayLabel} (not a diagnosis)',
+        );
       }
     }
 
-    if (facialResult != null) {
+    if (facialResult != null && facialResult.isReliable) {
       final f = facialResult.emotion.toLowerCase();
       if (f == 'sad' || f == 'fear' || f == 'angry' || f == 'disgust') {
         score += 0.10 * facialResult.confidence.clamp(0.0, 1.0);
-        contributors.add('Facial signal indicates distress (${facialResult.displayLabel})');
+        contributors.add(
+          'Supporting facial expression estimate: ${facialResult.displayLabel} (not a diagnosis)',
+        );
       }
     }
 
@@ -70,7 +81,8 @@ class CrisisDetectionService {
       level: level,
       score: bounded,
       contributors: contributors,
-      shouldShowReferral: level == CrisisRiskLevel.high || level == CrisisRiskLevel.critical,
+      shouldShowReferral:
+          level == CrisisRiskLevel.high || level == CrisisRiskLevel.critical,
       shouldEscalateImmediately: level == CrisisRiskLevel.critical,
     );
   }

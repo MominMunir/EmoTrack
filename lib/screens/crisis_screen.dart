@@ -3,19 +3,26 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/cbt_models.dart';
 import '../theme/colors.dart';
+import '../services/account_service.dart';
+import '../services/care_follow_up_service.dart';
+import '../widgets/care_follow_up_option.dart';
+import '../widgets/trusted_contact_dialog.dart';
 import '../widgets/resource_card.dart';
+import 'wellness_report_screen.dart';
+
+const _primaryHelplineName = 'Umang Helpline (Pakistan)';
+final _primaryHelpline = Uri(scheme: 'tel', path: '03117786264');
 
 class CrisisScreen extends StatelessWidget {
-  const CrisisScreen({
-    super.key,
-    this.assessment,
-  });
+  const CrisisScreen({super.key, this.assessment, this.careAssignment});
 
   final CrisisAssessment? assessment;
+  final CareAssignment? careAssignment;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final care = AccountService.instance.careFollowUp;
 
     return Scaffold(
       backgroundColor: kBg,
@@ -27,10 +34,7 @@ class CrisisScreen extends StatelessWidget {
                 gradient: RadialGradient(
                   center: const Alignment(0, -0.5),
                   radius: 0.85,
-                  colors: [
-                    kDanger.withValues(alpha: 0.12),
-                    Colors.transparent,
-                  ],
+                  colors: [kDanger.withValues(alpha: 0.12), Colors.transparent],
                 ),
               ),
             ),
@@ -55,7 +59,7 @@ class CrisisScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Risk level: ${assessment!.levelLabel} · ${(assessment!.score * 100).toStringAsFixed(0)}%',
+                            'Support check: ${assessment!.levelLabel}',
                             style: textTheme.titleSmall?.copyWith(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -64,7 +68,9 @@ class CrisisScreen extends StatelessWidget {
                           ),
                           if (assessment!.contributors.isNotEmpty) ...[
                             const SizedBox(height: 8),
-                            ...assessment!.contributors.take(3).map(
+                            ...assessment!.contributors
+                                .take(3)
+                                .map(
                                   (c) => Padding(
                                     padding: const EdgeInsets.only(bottom: 4),
                                     child: Text(
@@ -81,6 +87,19 @@ class CrisisScreen extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (assessment?.shouldEscalateImmediately == true &&
+                      careAssignment != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: care != null
+                          ? CareDeliveryStatus(
+                              service: care,
+                              assignment: careAssignment!,
+                            )
+                          : const Text(
+                              'The follow-up request needs an active verified sign-in.',
+                            ),
+                    ),
                   const SizedBox(height: 24),
                   Text(
                     'SUPPORT RESOURCES',
@@ -93,26 +112,85 @@ class CrisisScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   ResourceCard(
                     icon: Icons.phone_in_talk_rounded,
-                    title: 'Umang Helpline',
-                    subtitle: '24/7 emotional support · 0311 7786264',
-                    onTap: () => _openPhone('03117786264'),
+                    title: _primaryHelplineName,
+                    subtitle: 'Call for emotional support',
+                    onTap: () => _open(context, _primaryHelpline),
                   ),
-                  const SizedBox(height: 10),
                   ResourceCard(
-                    icon: Icons.person_rounded,
-                    title: 'Connect Therapist',
-                    subtitle: 'Book a session with a licensed professional',
-                    onTap: () => _openUrl(
-                      'https://www.google.com/search?q=licensed+therapist+near+me',
+                    icon: Icons.local_phone_outlined,
+                    title: 'Other helplines in Pakistan',
+                    subtitle: 'Browse current support options',
+                    onTap: () => _open(
+                      context,
+                      Uri.parse('https://findahelpline.com/countries/pk'),
+                    ),
+                  ),
+                  ResourceCard(
+                    icon: Icons.person_outline,
+                    title: 'Find a therapist',
+                    subtitle: 'Search for a licensed professional near you',
+                    onTap: () => _open(
+                      context,
+                      Uri.https('www.google.com', '/search', {
+                        'q': 'licensed therapist near me',
+                      }),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  ResourceCard(
-                    icon: Icons.favorite_rounded,
-                    title: 'Trusted Contact',
-                    subtitle: 'Reach out to someone you’ve added',
-                    onTap: () => _openSms(
-                      'I need support right now. Please call me when you can.',
+                  AnimatedBuilder(
+                    animation: AccountService.instance,
+                    builder: (context, _) {
+                      final contact = AccountService.instance.trustedContact;
+                      if (contact == null) {
+                        return ResourceCard(
+                          icon: Icons.favorite_rounded,
+                          title: 'Trusted Contact',
+                          subtitle: 'Set a trusted contact',
+                          onTap: () => editTrustedContact(context),
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Trusted Contact', style: textTheme.titleMedium),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => _open(
+                                  context,
+                                  Uri(scheme: 'tel', path: contact.phone),
+                                ),
+                                icon: const Icon(Icons.call),
+                                label: Text('Call ${contact.name}'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => _open(
+                                  context,
+                                  Uri(
+                                    scheme: 'sms',
+                                    path: contact.phone,
+                                    query:
+                                        'body=${Uri.encodeComponent('I need support. Please call me when you can.')}',
+                                  ),
+                                ),
+                                icon: const Icon(Icons.message_outlined),
+                                label: Text('Text ${contact.name}'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const WellnessReportScreen(),
+                      ),
+                    ),
+                    child: const Text(
+                      'Share a summary with a trusted person or counselor',
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -120,8 +198,11 @@ class CrisisScreen extends StatelessWidget {
                     icon: Icons.self_improvement_rounded,
                     title: 'Self-Help',
                     subtitle: 'Grounding and breathing exercises',
-                    onTap: () => _openUrl(
-                      'https://www.verywellmind.com/box-breathing-technique-5199585',
+                    onTap: () => _open(
+                      context,
+                      Uri.parse(
+                        'https://www.verywellmind.com/box-breathing-technique-5199585',
+                      ),
                     ),
                   ),
                 ],
@@ -153,12 +234,7 @@ class _AlertBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Center(
-            child: Text(
-              '🆘',
-              style: TextStyle(fontSize: 48),
-            ),
-          ),
+          const Center(child: Text('🆘', style: TextStyle(fontSize: 48))),
           const SizedBox(height: 14),
           Text(
             'We\'re here for you',
@@ -181,7 +257,7 @@ class _AlertBanner extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           GestureDetector(
-            onTap: () => _openPhone('02225561111'),
+            onTap: () => _open(context, _primaryHelpline),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 14),
               decoration: BoxDecoration(
@@ -197,7 +273,7 @@ class _AlertBanner extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: Text(
-                '📞 Call Crisis Helpline Now',
+                'Call $_primaryHelplineName now',
                 style: theme.titleSmall?.copyWith(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -208,7 +284,8 @@ class _AlertBanner extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           GestureDetector(
-            onTap: () => _openUrl('https://www.befrienders.org/'),
+            onTap: () =>
+                _open(context, Uri.parse('https://www.befrienders.org/')),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12),
               decoration: BoxDecoration(
@@ -218,7 +295,7 @@ class _AlertBanner extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: Text(
-                '💬 Chat with a Counselor',
+                'Find support with Befrienders Worldwide',
                 style: theme.titleSmall?.copyWith(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -247,22 +324,17 @@ class _AlertBanner extends StatelessWidget {
   }
 }
 
-Future<void> _openPhone(String number) async {
-  final uri = Uri(scheme: 'tel', path: number);
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
-}
-
-Future<void> _openSms(String message) async {
-  final uri = Uri(
-    scheme: 'sms',
-    queryParameters: <String, String>{
-      'body': message,
-    },
-  );
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
-}
-
-Future<void> _openUrl(String url) async {
-  final uri = Uri.parse(url);
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+Future<void> _open(BuildContext context, Uri uri) async {
+  try {
+    if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+  } catch (_) {
+    // An appropriate calling, messaging, or browsing app may be unavailable.
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('This device could not open that support option.'),
+      ),
+    );
+  }
 }

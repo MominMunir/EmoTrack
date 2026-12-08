@@ -2,13 +2,13 @@ import '../models/cbt_models.dart';
 import '../models/visual_signal.dart';
 
 class VisualSignalService {
-  VisualSignalService({this.windowSize = 8});
+  VisualSignalService({this.windowSize = 3}) : assert(windowSize > 0);
 
   final int windowSize;
   final List<_Observation> _window = <_Observation>[];
 
   void addObservation({
-    required FacialEmotionResult result,
+    FacialEmotionResult? result,
     required bool faceFound,
     BodyPostureAnalysis? posture,
     required DateTime capturedAt,
@@ -28,7 +28,9 @@ class VisualSignalService {
 
   VisualSignal? currentSignal() {
     if (_window.isEmpty) return null;
-    final valid = _window.where((o) => o.result != null).toList(growable: false);
+    final valid = _window
+        .where((o) => o.faceFound && o.result?.isReliable == true)
+        .toList(growable: false);
     if (valid.isEmpty) return null;
 
     final scoresAccumulator = <String, double>{};
@@ -39,33 +41,39 @@ class VisualSignalService {
     }
     final divisor = valid.length;
     final smoothed = <String, double>{
-      for (final entry in scoresAccumulator.entries) entry.key: entry.value / divisor,
+      for (final entry in scoresAccumulator.entries)
+        entry.key: entry.value / divisor,
     };
 
-    final dominantEntry = smoothed.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    final dominantEntry = smoothed.entries.reduce(
+      (a, b) => a.value >= b.value ? a : b,
+    );
     final dominantHistory = valid
-        .map((o) => o.result!.allScores.entries.reduce((a, b) => a.value >= b.value ? a : b).key)
+        .map(
+          (o) => o.result!.allScores.entries
+              .reduce((a, b) => a.value >= b.value ? a : b)
+              .key,
+        )
         .toList(growable: false);
     final transitions = _countTransitions(dominantHistory);
-    final stability =
-        dominantHistory.length <= 1 ? 1.0 : (1 - (transitions / (dominantHistory.length - 1))).clamp(0.0, 1.0);
+    final stability = dominantHistory.length <= 1
+        ? 1.0
+        : (1 - (transitions / (dominantHistory.length - 1))).clamp(0.0, 1.0);
     final volatility = (1.0 - stability).clamp(0.0, 1.0);
 
-    final facePresenceRatio = (_window.where((o) => o.faceFound).length / _window.length).clamp(0.0, 1.0);
+    final facePresenceRatio =
+        (_window.where((o) => o.faceFound).length / _window.length).clamp(
+          0.0,
+          1.0,
+        );
     final engagement = _engagementFromFacePresence(facePresenceRatio);
 
-    final negativeAffect = (smoothed['angry'] ?? 0) +
-        (smoothed['fear'] ?? 0) +
-        (smoothed['sad'] ?? 0) +
-        (smoothed['disgust'] ?? 0);
-    final agitation = _agitationFromMetrics(volatility: volatility, negativeAffect: negativeAffect);
-    final posture = _mergePosture(valid.map((o) => o.posture).whereType<BodyPostureAnalysis>().toList());
-    final postureTrend = _postureFromMetrics(
-      facePresenceRatio: facePresenceRatio,
-      volatility: volatility,
-      engagement: engagement,
-      posture: posture,
+    // Describes expression variability, not the user's mental state.
+    final agitation = _agitationFromMetrics(volatility: volatility);
+    final posture = _mergePosture(
+      valid.map((o) => o.posture).whereType<BodyPostureAnalysis>().toList(),
     );
+    final postureTrend = _postureFromMetrics(posture: posture);
 
     return VisualSignal(
       smoothedScores: smoothed,
@@ -97,33 +105,23 @@ class VisualSignalService {
     return SignalLevel.low;
   }
 
-  SignalLevel _agitationFromMetrics({
-    required double volatility,
-    required double negativeAffect,
-  }) {
-    final score = (0.6 * volatility + 0.4 * negativeAffect).clamp(0.0, 1.0);
+  SignalLevel _agitationFromMetrics({required double volatility}) {
+    final score = volatility;
     if (score >= 0.65) return SignalLevel.high;
     if (score >= 0.35) return SignalLevel.medium;
     return SignalLevel.low;
   }
 
-  PostureTrend _postureFromMetrics({
-    required double facePresenceRatio,
-    required double volatility,
-    required SignalLevel engagement,
-    required BodyPostureAnalysis? posture,
-  }) {
+  PostureTrend _postureFromMetrics({required BodyPostureAnalysis? posture}) {
     if (posture != null && posture.confidence >= 0.5) {
-      if (posture.torsoLeanDeg >= 14 || posture.headForwardRatio >= 0.5) {
+      if (posture.torsoLeanDeg >= 14) {
         return PostureTrend.withdrawn;
       }
-      if (posture.shoulderTiltDeg >= 10 || volatility >= 0.6) {
+      if (posture.shoulderTiltDeg >= 10) {
         return PostureTrend.restless;
       }
       return PostureTrend.steady;
     }
-    if (volatility >= 0.6) return PostureTrend.restless;
-    if (engagement == SignalLevel.low || facePresenceRatio < 0.4) return PostureTrend.withdrawn;
     return PostureTrend.steady;
   }
 

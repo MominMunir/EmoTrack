@@ -5,9 +5,19 @@ class VisionEmotionRuntime {
   VisionEmotionRuntime._();
 
   static EmotionClassifier? _classifier;
+  static Future<void>? _loading;
 
   static Future<void> init() async {
-    _classifier ??= await EmotionClassifier.load();
+    if (_classifier != null) return;
+    await (_loading ??= _load());
+  }
+
+  static Future<void> _load() async {
+    try {
+      _classifier = await EmotionClassifier.load();
+    } finally {
+      _loading = null;
+    }
   }
 
   static EmotionClassifier get classifier {

@@ -13,6 +13,7 @@ class BodyPostureAnalysis {
   final double shoulderTiltDeg;
   final double torsoLeanDeg;
   final double headForwardRatio;
+  // Compatibility field: this measures lateral offset in a 2D image, not depth.
   final double confidence;
 }
 
@@ -44,20 +45,20 @@ class VisualSignal {
   final int sampleCount;
 
   String get engagementLabel => switch (engagement) {
-        SignalLevel.low => 'Low',
-        SignalLevel.medium => 'Medium',
-        SignalLevel.high => 'High',
-      };
+    SignalLevel.low => 'Low',
+    SignalLevel.medium => 'Medium',
+    SignalLevel.high => 'High',
+  };
 
   String get agitationLabel => switch (agitation) {
-        SignalLevel.low => 'Low',
-        SignalLevel.medium => 'Medium',
-        SignalLevel.high => 'High',
-      };
+    SignalLevel.low => 'Low',
+    SignalLevel.medium => 'Medium',
+    SignalLevel.high => 'High',
+  };
 
   String get postureLabel => switch (postureTrend) {
-        PostureTrend.steady => 'Steady',
-        PostureTrend.withdrawn => 'Withdrawn',
-        PostureTrend.restless => 'Restless',
-      };
+    PostureTrend.steady => 'Steady',
+    PostureTrend.withdrawn => 'Torso leaning',
+    PostureTrend.restless => 'Shoulders tilted',
+  };
 }

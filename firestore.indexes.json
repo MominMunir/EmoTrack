@@ -1,0 +1,14 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "careRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "clinicianUid", "order": "ASCENDING"},
+        {"fieldPath": "status", "order": "DESCENDING"},
+        {"fieldPath": "requestedAt", "order": "DESCENDING"}
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

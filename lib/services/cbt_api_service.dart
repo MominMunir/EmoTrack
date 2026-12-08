@@ -3,11 +3,10 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/cbt_models.dart';
+import 'backend_auth_headers.dart';
 
 class CbtApiService {
-  CbtApiService({
-    required this.baseUrl,
-  });
+  CbtApiService({required this.baseUrl});
 
   /// Base URL of the Flask backend, e.g.:
   /// - Android emulator: http://10.0.2.2:5000
@@ -23,10 +22,13 @@ class CbtApiService {
       final response = await http
           .post(
             uri,
-            headers: const {'Content-Type': 'application/json'},
+            headers: await backendAuthHeaders(
+              uri,
+              headers: const {'Content-Type': 'application/json'},
+            ),
             body: jsonEncode({'text': text}),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 60));
 
       if (response.statusCode != 200) return {};
 
@@ -45,17 +47,20 @@ class CbtApiService {
   }) async {
     final uri = Uri.parse('$baseUrl/cbt/intervention');
 
-    final response = await http.post(
-      uri,
-      headers: const {
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'emotion_label': emotionLabel,
-        'intensity': intensity,
-        'user_text': userText,
-      }),
-    );
+    final response = await http
+        .post(
+          uri,
+          headers: await backendAuthHeaders(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+          ),
+          body: jsonEncode({
+            'emotion_label': emotionLabel,
+            'intensity': intensity,
+            'user_text': userText,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {
       return null;
@@ -65,4 +70,3 @@ class CbtApiService {
     return CbtIntervention.fromJson(data);
   }
 }
-

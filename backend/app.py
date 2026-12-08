@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 from io import BytesIO
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -17,7 +18,7 @@ import requests
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
-# Groq Whisper — for private/testing repos only; prefer env on shared hosts.
+# Groq Whisper - for private/testing repos only; prefer env on shared hosts.
 # Set ``GROQ_API_KEY`` in the environment to override (e.g. Render).
 _GROQ_API_KEY_INLINE = ""
 
@@ -30,7 +31,13 @@ def _groq_api_key() -> str:
 
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 20 * 1024 * 1024
 CORS(app)
+try:
+  from .firebase_auth_guard import register_auth_guard
+except ImportError:
+  from firebase_auth_guard import register_auth_guard
+register_auth_guard(app)
 
 # ── Groq Whisper (Speech-to-Text) ─────────────────────────────────────────────
 _groq_client: Optional[Any] = None
@@ -49,7 +56,7 @@ def _get_groq():
         "Groq API key missing: set GROQ_API_KEY or _GROQ_API_KEY_INLINE in app.py",
       )
     from groq import Groq
-    _groq_client = Groq(api_key=key)
+    _groq_client = Groq(api_key=key, timeout=10.0, max_retries=0)
   return _groq_client
 
 
@@ -148,7 +155,7 @@ _bert_tokenizer:     Optional[Any] = None
 # This model (r-f/wav2vec-english-speech-emotion-recognition) was fine-tuned
 # using the custom Wav2Vec2ForSpeechClassification architecture from the widely
 # used HuggingFace SER tutorial.  The checkpoint stores weights under
-# "classifier.dense.*" and "classifier.out_proj.*" — a two-layer head that sits
+# "classifier.dense.*" and "classifier.out_proj.*" - a two-layer head that sits
 # on top of the mean-pooled last hidden state.
 #
 # Neither Wav2Vec2ForCTC nor Wav2Vec2ForSequenceClassification matches those
@@ -158,6 +165,7 @@ _bert_tokenizer:     Optional[Any] = None
 _WAV2VEC_MODEL_ID          = "r-f/wav2vec-english-speech-emotion-recognition"
 _wav2vec_model:             Optional[Any] = None
 _wav2vec_feature_extractor: Optional[Any] = None
+_wav2vec_lock = threading.Lock()
 
 
 def _build_wav2vec_class() -> type:
@@ -208,6 +216,28 @@ def _build_wav2vec_class() -> type:
   return _Model
 
 
+def _voice_checkpoint_state_dict() -> dict:
+  """Translate the selected legacy checkpoint before Transformers audits keys.
+
+  Torch's modern load hook can translate these keys, but Transformers 4.40's
+  missing-key initialization happens before that hook. Explicit translation
+  makes complete encoder restoration testable, without changing the tensors.
+  """
+  import torch
+  from huggingface_hub import hf_hub_download
+  path = hf_hub_download(_WAV2VEC_MODEL_ID, filename='pytorch_model.bin')
+  state = torch.load(path, map_location='cpu', weights_only=True)
+  prefix = 'wav2vec2.encoder.pos_conv_embed.conv.'
+  for old, new in (('weight_g', 'parametrizations.weight.original0'),
+                   ('weight_v', 'parametrizations.weight.original1')):
+    old_key, new_key = prefix + old, prefix + new
+    if old_key in state:
+      if new_key in state:
+        raise RuntimeError('Speech checkpoint has ambiguous weight-normalization keys')
+      state[new_key] = state.pop(old_key)
+  return state
+
+
 def _get_wav2vec() -> tuple:
   """
   Lazy-load the SER model on first call.  ~1.27 GB download on first use;
@@ -220,8 +250,22 @@ def _get_wav2vec() -> tuple:
       _WAV2VEC_MODEL_ID
     )
     ModelClass = _build_wav2vec_class()
-    _wav2vec_model = ModelClass.from_pretrained(_WAV2VEC_MODEL_ID)
-    _wav2vec_model.eval()
+    loaded_model, loading = ModelClass.from_pretrained(
+      _WAV2VEC_MODEL_ID, state_dict=_voice_checkpoint_state_dict(), output_loading_info=True
+    )
+    required_head = {'classifier.dense.weight', 'classifier.dense.bias',
+                     'classifier.out_proj.weight', 'classifier.out_proj.bias'}
+    if required_head.intersection(loading.get('missing_keys', [])) or loading.get('mismatched_keys'):
+      raise RuntimeError('Speech checkpoint classifier did not load correctly; refusing random predictions')
+    if loading.get('missing_keys') or loading.get('unexpected_keys') or loading.get('error_msgs'):
+      raise RuntimeError('Speech checkpoint did not restore the complete model: '
+                         f"missing={loading.get('missing_keys', [])}, "
+                         f"unexpected={loading.get('unexpected_keys', [])}, "
+                         f"errors={loading.get('error_msgs', [])}")
+    if set(loaded_model.config.id2label.values()) != {'angry', 'disgust', 'fear', 'happy', 'neutral', 'sad', 'surprise'}:
+      raise RuntimeError('Speech checkpoint labels do not match the app contract')
+    loaded_model.eval()
+    _wav2vec_model = loaded_model
   return _wav2vec_feature_extractor, _wav2vec_model
 
 
@@ -232,7 +276,7 @@ def _get_runner() -> Any:
   """
   global _tflite_interpreter
   if _tflite_interpreter is None:
-    import tensorflow as tf  # lazy import — only loaded when /explain is called
+    import tensorflow as tf  # lazy import - only loaded when /explain is called
     interp = tf.lite.Interpreter(model_path=str(_MODEL_PATH))
     interp.allocate_tensors()
     _tflite_interpreter = interp.get_signature_runner("serving_default")
@@ -253,7 +297,7 @@ def _predict_batch(texts: List[str]) -> "np.ndarray":
   """
   Prediction function handed to LIME.
   Accepts a list of (possibly word-masked) strings; returns an (N, 10) float32
-  array of class probabilities — one row per text.
+  array of class probabilities - one row per text.
   LIME calls this ~100 times to measure how masking each word changes confidence.
   """
   tokenizer = _get_tokenizer()
@@ -355,7 +399,7 @@ def _extract_user_context(user_text: str) -> dict:
   """
   Extract lightweight context from the user's free-text check-in.
   Returns a dict used to fill personalized CBT step templates.
-  No ML — pure string heuristics.
+  No ML - pure string heuristics.
   """
   import re
 
@@ -481,7 +525,7 @@ def select_intervention(
       "What would you say to a close friend feeling the same way?",
     )
     step4 = (
-      "Plan one very small action — even 5 minutes — that aligns with something "
+      "Plan one very small action - even 5 minutes - that aligns with something "
       "you value. Notice any shift in mood afterwards."
     )
     return CbtIntervention(
@@ -508,7 +552,7 @@ def select_intervention(
     )
     step2 = _p(
       "Write the main angry thought (e.g. 'This is so unfair').",
-      f"Write the exact thought you had — what did {trigger} mean to you in that moment?",
+      f"Write the exact thought you had - what did {trigger} mean to you in that moment?",
     )
     step3 = _p(
       "Write at least one alternative, more balanced way of seeing the situation.",
@@ -537,7 +581,7 @@ def select_intervention(
       f"Write what specifically led to feeling {concern} today.",
     )
     step2 = (
-      "Write three things — people, choices, or circumstances — that made this moment possible."
+      "Write three things - people, choices, or circumstances - that made this moment possible."
     )
     step3 = (
       "How could you create more moments like this? Write one small, concrete action."
@@ -668,19 +712,19 @@ def explain() -> tuple[dict, int]:
 
     words = text.split()
     content = [
-      (i, w.lower().strip(".,!?;:'\"()-–—"))
+      (i, w.lower().strip(".,!?;:'\"()-–-"))
       for i, w in enumerate(words)
-      if w.lower().strip(".,!?;:'\"()-–—") not in _STOP_WORDS
-      and len(w.lower().strip(".,!?;:'\"()-–—")) >= 3
+      if w.lower().strip(".,!?;:'\"()-–-") not in _STOP_WORDS
+      and len(w.lower().strip(".,!?;:'\"()-–-")) >= 3
     ]
 
     # ── Step 3: Two-component scoring ────────────────────────────────────────
     #
-    # Component A — LOO drop (30 % weight):
+    # Component A - LOO drop (30 % weight):
     #   Removes the word from the full sentence, measures the confidence drop.
     #   Captures contextual contribution but misses redundant emotion words.
     #
-    # Component B — Isolation score (70 % weight):
+    # Component B - Isolation score (70 % weight):
     #   Runs the word in isolation through the model.
     #   Captures each word's inherent emotional weight regardless of context,
     #   ensuring all emotion words are highlighted even when co-occurring.
@@ -736,180 +780,198 @@ def explain() -> tuple[dict, int]:
     return jsonify({"error": str(exc)}), 500
 
 
-def _compute_acoustic_features(
-  audio: "np.ndarray", sr: int = 16000, transcript: str = ""
-) -> Dict[str, Any]:
-  """
-  Extract pitch, energy, speech rate, and pause count from a mono audio array.
-
-  All normalised values are in [0, 1] so the Flutter UI can render them
-  directly as progress-bar fractions.
-  """
-  import numpy as np_local  # local alias to avoid shadowing module-level np
-
-  duration_s = len(audio) / sr if sr > 0 else 1.0
-
-  # ── Pitch (fundamental frequency via YIN) ────────────────────────────────
+def _compute_acoustic_features(audio: "np.ndarray", sr: int = 16000, transcript: str = "") -> Dict[str, Any]:
   try:
-    import librosa as _lib
-    f0 = _lib.yin(
-      audio,
-      fmin=_lib.note_to_hz("C2"),   # ~65 Hz
-      fmax=_lib.note_to_hz("C7"),   # ~2093 Hz
-      sr=sr,
-    )
-    voiced = f0[f0 > 0]
-    if len(voiced) > 0:
-      pitch_mean = float(np_local.mean(voiced))
-      pitch_std  = float(np_local.std(voiced))
-      # Normalise to 0-1 over the human voice range 65-500 Hz
-      pitch_norm      = float(np_local.clip((pitch_mean - 65) / 435, 0.0, 1.0))
-      # Stability: 1 = very stable (small variation relative to mean)
-      pitch_stability = float(np_local.clip(1.0 - pitch_std / (pitch_mean + 1e-6), 0.0, 1.0))
-      pitch_hz        = round(pitch_mean, 1)
-    else:
-      pitch_norm, pitch_stability, pitch_hz = 0.5, 0.5, 0.0
-  except Exception:
-    pitch_norm, pitch_stability, pitch_hz = 0.5, 0.5, 0.0
+    from .audio_features import compute_acoustic_features
+  except ImportError:
+    from audio_features import compute_acoustic_features
+  return compute_acoustic_features(audio, sr, transcript)
 
-  # ── Energy (RMS) ──────────────────────────────────────────────────────────
+
+def _voice_chunks(audio):
+  limit = 6 * 16000
+  bounds = [(i, min(i + limit, len(audio))) for i in range(0, len(audio), limit)]
+  if len(bounds) > 1 and bounds[-1][1] - bounds[-1][0] < 16000:
+    bounds[-2] = (bounds[-2][0], bounds[-1][1])
+    bounds.pop()
+  return [(start, end) for start, end in bounds if end - start >= 16000
+          and float(np.sqrt(np.mean(audio[start:end].astype(np.float64) ** 2))) >= .002]
+
+
+def _voice_scores(audio, bounds, extractor, model, deadline=None, chunk_cache=None):
+  import torch
+  import time
+  distributions, weights = [], []
+  for start, end in bounds:
+    if deadline is not None and time.monotonic() >= deadline:
+      raise TimeoutError('Optional explanation exceeded its processing budget')
+    chunk = audio[start:end]
+    cached = None if chunk_cache is None else chunk_cache['entries'].get((start, end))
+    if cached is not None and np.array_equal(chunk, cached[0]):
+      distributions.append(cached[1])
+      weights.append(len(chunk))
+      chunk_cache['reused_chunks'] += 1
+      continue
+    inputs = extractor(chunk, sampling_rate=16000, return_tensors="pt", padding=True)
+    with torch.inference_mode():
+      logits = model(inputs.input_values)
+      if logits.shape != (1, 7) or not torch.isfinite(logits).all():
+        raise RuntimeError("Invalid speech-model output")
+      distribution = torch.softmax(logits, dim=-1)[0].cpu().numpy()
+      distributions.append(distribution)
+      if chunk_cache is not None:
+        chunk_cache['model_chunk_evaluations'] += 1
+        if cached is None:
+          chunk_cache['entries'][(start, end)] = (chunk.copy(), distribution.copy())
+      weights.append(len(chunk))
+  if not distributions:
+    raise ValueError("No usable audio chunk")
+  scores = np.average(distributions, axis=0, weights=weights)
+  return {model.config.id2label[i]: float(p) for i, p in enumerate(scores)}
+
+
+def _predict_voice(audio: "np.ndarray") -> Dict[str, float]:
+  # Original six-second chunk policy is shared with explanations.
+  with _wav2vec_lock:
+    extractor, model = _get_wav2vec()
+    return _voice_scores(audio, _voice_chunks(audio), extractor, model)
+
+
+class ExplanationBaselineMismatch(RuntimeError):
+  pass
+
+
+def _explain_voice(audio, expected):
+  import time
   try:
-    import librosa as _lib
-    rms          = _lib.feature.rms(y=audio)[0]
-    energy_mean  = float(np_local.mean(rms))
-    # Typical conversational speech RMS ≈ 0.01–0.20; clip at 0.20 = max
-    energy_norm  = float(np_local.clip(energy_mean / 0.20, 0.0, 1.0))
-  except Exception:
-    energy_norm = 0.5
-
-  # ── Pauses (number of silent gaps) ───────────────────────────────────────
-  try:
-    import librosa as _lib
-    intervals   = _lib.effects.split(audio, top_db=28)
-    pause_count = max(0, len(intervals) - 1)
-    # Normalise: ≥10 pauses → 1.0
-    pauses_norm = float(min(pause_count / 10.0, 1.0))
-  except Exception:
-    pause_count, pauses_norm = 0, 0.0
-
-  # ── Speech rate ───────────────────────────────────────────────────────────
-  if transcript:
-    word_count = len(transcript.split())
-    wpm        = (word_count / duration_s) * 60 if duration_s > 0 else 0
-    # Typical conversational range: 100–180 WPM; <80 = slow, >200 = fast
-    speech_rate_norm = float(np_local.clip((wpm - 60) / 180, 0.0, 1.0))
-    speech_rate_wpm  = round(wpm)
-  else:
-    # Fall back to zero-crossing rate as a proxy for articulation speed
-    try:
-      import librosa as _lib
-      zcr              = _lib.feature.zero_crossing_rate(audio)[0]
-      zcr_mean         = float(np_local.mean(zcr))
-      speech_rate_norm = float(np_local.clip(zcr_mean / 0.15, 0.0, 1.0))
-    except Exception:
-      speech_rate_norm = 0.5
-    speech_rate_wpm = None
-
-  return {
-    "pitch_hz":          pitch_hz,
-    "pitch_norm":        round(pitch_norm, 3),
-    "pitch_stability":   round(pitch_stability, 3),
-    "energy_norm":       round(energy_norm, 3),
-    "pause_count":       pause_count,
-    "pauses_norm":       round(pauses_norm, 3),
-    "speech_rate_norm":  round(speech_rate_norm, 3),
-    "speech_rate_wpm":   speech_rate_wpm,
-  }
+    from .audio_explainability import explain_audio
+  except ImportError:
+    from audio_explainability import explain_audio
+  with _wav2vec_lock:
+    deadline = time.monotonic() + 55
+    extractor, model = _get_wav2vec()
+    bounds = _voice_chunks(audio)  # Freeze eligibility, including silence skips.
+    # Request-local cache. Masking one interval only changes overlapping chunks;
+    # reuse the EXACT original predictions for byte-identical other chunks.
+    chunk_cache = {'entries': {}, 'model_chunk_evaluations': 0, 'reused_chunks': 0}
+    predict = lambda samples: _voice_scores(samples, bounds, extractor, model,
+                                           deadline=deadline, chunk_cache=chunk_cache)
+    baseline = predict(audio)
+    if set(baseline) != set(expected) or any(abs(baseline[k] - expected[k]) > 1e-5 for k in baseline):
+      raise ExplanationBaselineMismatch("Explanation baseline differs from classified recording")
+    report = explain_audio(audio, predict, baseline)
+    report['model_id'] = _WAV2VEC_MODEL_ID
+    report['chunk_policy'] = 'original eligible chunks and duration weights frozen'
+    report['inference_work'] = {k: chunk_cache[k] for k in ('model_chunk_evaluations', 'reused_chunks')}
+    return report
 
 
 @app.post("/voice/emotion")
 def voice_emotion() -> tuple[dict, int]:
-  """
-  Speech Emotion Recognition using fine-tuned Wav2Vec 2.0.
-
-  Request  : multipart/form-data, key "audio" — 16 kHz mono WAV preferred.
-             Other formats (m4a, mp3, flac, …) are accepted; librosa
-             resamples them automatically (requires ffmpeg for compressed
-             codecs; WAV works without any extra system dependencies).
-
-  Response :
-  {
-    "emotion":    "happy",
-    "confidence": 0.91,
-    "all_scores": {"angry": 0.02, ...},
-    "transcript": "I felt stressed today...",
-    "acoustic_features": {"pitch_hz": 182.3, "pitch_norm": 0.27, ...}
-  }
-  """
+  """Raw-waveform SER and separate acoustic observations. No pitch-to-emotion rules."""
   if "audio" not in request.files:
     return jsonify({"error": "audio file is required (key: 'audio')"}), 400
-
-  audio_file = request.files["audio"]
-
-  import os
   import tempfile
   import librosa
-  import torch
-
-  filename = audio_file.filename or "clip.wav"
-  suffix   = Path(filename).suffix or ".wav"
-  tmp_fd, tmp_path = tempfile.mkstemp(suffix=suffix)
-  os.close(tmp_fd)
-
+  import time
+  started = time.monotonic()
+  timings = {}
+  def mark(stage, since):
+    timings[stage] = round((time.monotonic() - since) * 1000, 3)
+  def success(result):
+    mark('total', started)
+    result['api_version'] = 'voice_diagnostics_v2'
+    result['timings_ms'] = timings
+    return jsonify(result), 200
+  audio_file = request.files["audio"]
+  suffix = Path(audio_file.filename or "clip.wav").suffix or ".wav"
+  fd, path = tempfile.mkstemp(suffix=suffix)
+  os.close(fd)
   try:
-    audio_file.save(tmp_path)
-
-    # ── Step 1: Transcribe via Groq Whisper (non-blocking — failure is soft) ──
-    transcript = _transcribe_audio(tmp_path)
-
-    # ── Step 2: Voice Emotion Recognition via wav2vec2 ────────────────────────
-    # Resample to 16 kHz mono — wav2vec2 requirement
-    audio, _ = librosa.load(tmp_path, sr=16000, mono=True)
-
-    feature_extractor, model = _get_wav2vec()
-
-    inputs = feature_extractor(
-      audio,
-      sampling_rate=16000,
-      return_tensors="pt",
-      padding=True,
-    )
-
-    with torch.no_grad():
-      # Our custom model returns (batch, num_labels) logits directly —
-      # mean-pooling over time is handled inside the model's forward().
-      logits = model(inputs.input_values)
-      probs  = torch.nn.functional.softmax(logits, dim=-1)[0]
-
-    pred_idx   = int(torch.argmax(probs).item())
-    pred_label = model.config.id2label[pred_idx]
-    confidence = float(probs[pred_idx].item())
-
-    all_scores = {
-      model.config.id2label[i]: round(float(p.item()), 4)
-      for i, p in enumerate(probs)
-    }
-
-    # ── Step 3: Acoustic Feature Extraction ───────────────────────────────────
-    acoustic = _compute_acoustic_features(audio, sr=16000, transcript=transcript)
-
-    return jsonify({
-      "emotion":           pred_label,
-      "confidence":        round(confidence, 4),
-      "all_scores":        all_scores,
-      "transcript":        transcript,
-      "acoustic_features": acoustic,
-    }), 200
-
-  except Exception as exc:
-    return jsonify({"error": str(exc)}), 500
-
+    audio_file.save(path)
+    try:
+      phase = time.monotonic()
+      # Decode at most 36 seconds, sufficient to reject clips over the 35-second limit.
+      audio, _ = librosa.load(path, sr=16000, mono=True, duration=36)
+      mark('decode', phase)
+      phase = time.monotonic()
+      acoustic = _compute_acoustic_features(audio, 16000)
+      mark('acousticMeasurements', phase)
+    except (ValueError, RuntimeError, OSError) as exc:
+      return jsonify({"error": "Cannot decode a valid audio recording. Use a mono WAV file."}), 400
+    result = {"emotion": "unknown", "confidence": 0.0, "all_scores": {},
+              "transcript": "", "acoustic_features": acoustic,
+              "model_id": _WAV2VEC_MODEL_ID, "model_status": "not_run",
+              "status": "poor_quality", "warnings": list(acoustic["warnings"]),
+              "interpretation": "Estimated vocal expression, not a diagnosis or proof of emotion."}
+    explain = request.form.get('explain') == '1'
+    if explain:
+      result['explanation'] = {'status': 'not_eligible'}
+    if not acoustic["quality_usable"]:
+      result["warnings"] = acoustic["quality_blockers"] + result["warnings"]
+      return success(result)
+    try:
+      phase = time.monotonic()
+      try:
+        scores = _predict_voice(audio)
+      finally:
+        mark('voiceInference', phase)
+      ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+      label, confidence = ranked[0]
+      # Provisional gate: correctness must still be tested on unseen speakers.
+      reliable = confidence >= .50 and confidence - ranked[1][1] >= .10
+      result.update(emotion=label, confidence=round(confidence, 6),
+                    all_scores={k: round(v, 6) for k, v in scores.items()},
+                    model_status="ready", status="accepted" if reliable else "uncertain")
+      if explain and reliable:
+        phase = time.monotonic()
+        try:
+          result['explanation'] = _explain_voice(audio, scores)
+        except TimeoutError:
+          result['explanation'] = {'status': 'processing_budget_exceeded'}
+        except ExplanationBaselineMismatch:
+          result['explanation'] = {'status': 'baseline_mismatch'}
+        except ValueError:
+          result['explanation'] = {'status': 'invalid_model_output'}
+        except Exception:
+          app.logger.exception("Optional voice explanation unavailable")
+          result['explanation'] = {'status': 'server_error'}
+        finally:
+          mark('audioExplanation', phase)
+    except Exception:
+      app.logger.exception("Speech model unavailable")
+      result.update(model_status="unavailable", status="unavailable")
+      result["warnings"].append("Speech model unavailable. Acoustic observations are still shown; no emotion evidence was saved.")
+    # Optional STT never supplies the vocal emotion label.
+    # This endpoint requires the local server; cloud STT needs internet and an API key.
+    phase = time.monotonic()
+    transcript = '' if request.form.get('explanation_only') == '1' else _transcribe_audio(path)
+    mark('transcription', phase)
+    result["transcript"] = transcript
+    if transcript:
+      # Reuse measured features: do not run pYIN twice.
+      import re
+      words = len(re.findall(r"\b[\w']+\b", transcript))
+      wpm = round(words * 60 / acoustic["duration_seconds"])
+      acoustic["speech_rate_wpm"] = wpm
+      acoustic["speech_rate_norm"] = round(float(np.clip((wpm - 60) / 180, 0, 1)), 3)
+      acoustic["speech_rate_available"] = True
+      acoustic["warnings"] = [w for w in acoustic["warnings"] if not w.startswith("Speech speed unavailable")]
+      result["warnings"] = [w for w in result["warnings"] if not w.startswith("Speech speed unavailable")]
+    return success(result)
+  except Exception:
+    app.logger.exception("Voice analysis failed")
+    return jsonify({"error": "Voice analysis failed. Please retry with a clear WAV recording."}), 500
   finally:
     try:
-      os.unlink(tmp_path)
+      os.unlink(path)
     except OSError:
       pass
 
-
 if __name__ == "__main__":
-  app.run(host="0.0.0.0", port=5000, debug=True)
+  if os.environ.get('EMOTRACK_WARM_VOICE') == '1':
+    print('Loading the speech model before accepting requests...')
+    _get_wav2vec()
+    print('Speech checkpoint loaded. This verifies loading, not prediction accuracy.')
+  app.run(host="0.0.0.0", port=5000,
+          debug=os.environ.get('FLASK_DEBUG') == '1')

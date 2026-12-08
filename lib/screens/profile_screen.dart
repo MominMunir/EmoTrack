@@ -1,322 +1,346 @@
 import 'package:flutter/material.dart';
-
-import '../theme/colors.dart';
-import '../widgets/bottom_nav_bar.dart';
-import '../widgets/toggle_switch.dart';
+import '../widgets/trusted_contact_dialog.dart';
+import 'wellness_report_screen.dart';
+import '../services/account_service.dart';
+import 'account_gate.dart';
+import 'care_follow_up_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.showNavBar = true});
-
   final bool showNavBar;
-
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  int _navIndex = 3; // Profile tab active
+  final _account = AccountService.instance;
+  bool _busy = false;
+  Future<void> _action(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) _message(AccountService.errorMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
-  bool _voiceAnalysisOn = true;
-  bool _cameraFaceScanOn = true;
-  bool _checkInRemindersOn = true;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: Column(
+  void _message(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
+  void _returnToGate() => Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const AccountGate()),
+    (_) => false,
+  );
+  Future<void> _edit() async {
+    final name = TextEditingController(text: _account.displayName);
+    final goals = TextEditingController(
+      text: '${_account.profile['goals'] ?? ''}',
+    );
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Personalize your account'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                child: Column(
-                  children: [
-                    _ProfileHero(textTheme: textTheme),
-                    const SizedBox(height: 24),
-                    const _StatsRow(),
-                    const SizedBox(height: 28),
-                    Text(
-                      'SETTINGS',
-                      style: textTheme.labelSmall?.copyWith(
-                        fontSize: 11,
-                        letterSpacing: 2.0,
-                        color: kText3,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _SettingsSection(
-                      voiceAnalysisOn: _voiceAnalysisOn,
-                      cameraFaceScanOn: _cameraFaceScanOn,
-                      checkInRemindersOn: _checkInRemindersOn,
-                      onVoiceAnalysisChanged: (v) =>
-                          setState(() => _voiceAnalysisOn = v),
-                      onCameraFaceScanChanged: (v) =>
-                          setState(() => _cameraFaceScanOn = v),
-                      onCheckInRemindersChanged: (v) =>
-                          setState(() => _checkInRemindersOn = v),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              ),
+            TextField(
+              controller: name,
+              maxLength: 80,
+              decoration: const InputDecoration(labelText: 'Name'),
             ),
-            if (widget.showNavBar)
-              BottomNavBar(
-                currentIndex: _navIndex,
-                onItemSelected: (i) => setState(() => _navIndex = i),
-                onFabTap: () {},
+            TextField(
+              controller: goals,
+              maxLength: 500,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Wellness goals'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (name.text.trim().isNotEmpty) Navigator.pop(context, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    final newName = name.text.trim(), newGoals = goals.text.trim();
+    // Dispose after the dialog's closing animation has released its fields.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    name.dispose();
+    goals.dispose();
+    if (save == true && mounted) {
+      await _action(
+        () => _account.updateProfile({'name': newName, 'goals': newGoals}),
+      );
+    }
+  }
+
+  Future<void> _delete() async {
+    final password = TextEditingController();
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'This permanently removes your cloud profile, check-ins, CBT completions and reports. Internet and reauthentication are required.',
+            ),
+            if (_account.user?.providerData.any(
+                  (p) => p.providerId == 'password',
+                ) ==
+                true)
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Current password',
+                ),
               ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete permanently'),
+          ),
+        ],
       ),
     );
+    final value = password.text;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    password.dispose();
+    if (confirm == true && mounted) {
+      await _action(() async {
+        await _account.deleteAccount(value);
+        if (mounted) _returnToGate();
+      });
+    }
   }
-}
 
-class _ProfileHero extends StatelessWidget {
-  const _ProfileHero({required this.textTheme});
-
-  final TextTheme textTheme;
+  Future<void> _import() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import device history?'),
+        content: const Text(
+          'Confirm that the legacy reports and guest history on this device belong to you. Copies will be saved and synced to your account.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Import'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true && mounted) {
+      await _action(() async {
+        final count = await _account.importDeviceReports();
+        if (mounted) _message('$count records imported.');
+      });
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: kGradPrimary,
-            boxShadow: [
-              BoxShadow(
-                color: kAccent.withValues(alpha: 0.35),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _account,
+    builder: (_, _) {
+      final user = _account.user;
+      return Scaffold(
+        appBar: AppBar(title: const Text('Your profile')),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            CircleAvatar(
+              radius: 36,
+              child: Text(
+                _account.displayName.isEmpty
+                    ? '?'
+                    : _account.displayName.substring(0, 1).toUpperCase(),
+              ),
+            ),
+            ListTile(
+              title: Text(_account.displayName),
+              subtitle: Text(user?.email ?? 'Guest · stored on this device'),
+            ),
+            Text(_account.syncLabel),
+            if (_account.syncError != null) Text(_account.syncError!),
+            if (_account.setupError != null) Text(_account.setupError!),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 16,
+              children: [
+                Text('${_account.ofKind('checkin').length} check-ins'),
+                Text('${_account.ofKind('cbt').length} CBT completed'),
+                Text('${_account.ofKind('fusion').length} reports'),
+              ],
+            ),
+            ListTile(
+              title: const Text('Your wellness goals'),
+              leading: const Icon(Icons.flag_outlined),
+              subtitle: Text(
+                '${_account.profile['goals'] ?? 'Add goals to personalize your profile.'}',
+              ),
+            ),
+            if (_account.ofKind('checkin').isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Recent check-ins'),
+              ..._account
+                  .ofKind('checkin')
+                  .take(10)
+                  .map(
+                    (record) => ListTile(
+                      title: Text('${record['emotion']} · ${record['source']}'),
+                      subtitle: Text('${record['capturedAt']}'),
+                    ),
+                  ),
+            ],
+            OutlinedButton(
+              onPressed: _busy ? null : _edit,
+              child: const Text('Edit name and goals'),
+            ),
+            SwitchListTile(
+              title: const Text('Voice analysis'),
+              value: _account.profile['voiceEnabled'] != false,
+              onChanged: _busy
+                  ? null
+                  : (v) => _action(
+                      () => _account.updateProfile({'voiceEnabled': v}),
+                    ),
+            ),
+            SwitchListTile(
+              title: const Text('Camera and face analysis'),
+              value: _account.profile['cameraEnabled'] != false,
+              onChanged: _busy
+                  ? null
+                  : (v) => _action(
+                      () => _account.updateProfile({'cameraEnabled': v}),
+                    ),
+            ),
+            SwitchListTile(
+              title: const Text('Daily in-app check-in reminder'),
+              subtitle: const Text(
+                'Shows a nudge on Home when you have no check-in today.',
+              ),
+              value: _account.profile['remindersEnabled'] == true,
+              onChanged: _busy
+                  ? null
+                  : (v) => _action(
+                      () => _account.updateProfile({'remindersEnabled': v}),
+                    ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('Trusted contact'),
+              subtitle: Text(
+                _account.trustedContact?.name ?? 'Set a contact on this device',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _busy ? null : () => editTrustedContact(context),
+            ),
+            if (_account.careFollowUp case final care?)
+              ListTile(
+                leading: const Icon(Icons.medical_services_outlined),
+                title: const Text('Care follow-up'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _busy
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => CareFollowUpScreen(service: care),
+                        ),
+                      ),
+              ),
+            OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const WellnessReportScreen(),
+                      ),
+                    ),
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('Generate & Share Wellness Report'),
+            ),
+            if (user != null) ...[
+              if (!user.emailVerified) ...[
+                const Text('Your email has not been verified.'),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _action(() async {
+                          await _account.verifyEmail();
+                          if (mounted) _message('Verification email sent.');
+                        }),
+                  child: const Text('Send verification email'),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : () => _action(_account.reloadUser),
+                  child: const Text('I have verified my email'),
+                ),
+              ],
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _action(() async {
+                        await _account.resetPassword(user.email!);
+                        if (mounted) {
+                          _message('Password reset email requested.');
+                        }
+                      }),
+                child: const Text('Reset password'),
+              ),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _action(_account.sync),
+                child: const Text('Retry cloud sync'),
+              ),
+              OutlinedButton(
+                onPressed: _busy ? null : _import,
+                child: const Text('Import existing device history'),
+              ),
+              TextButton(
+                onPressed: _busy ? null : _delete,
+                child: const Text(
+                  'Delete account',
+                  style: TextStyle(color: Colors.red),
+                ),
               ),
             ],
-          ),
-          alignment: Alignment.center,
-          child: const Text(
-            'M',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
+            ElevatedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _action(() async {
+                      await _account.signOut();
+                      if (mounted) _returnToGate();
+                    }),
+              child: Text(
+                user == null ? 'Sign in / create account' : 'Sign out',
+              ),
             ),
-          ),
+            if (_busy) const LinearProgressIndicator(),
+          ],
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Momin',
-          style: textTheme.titleLarge?.copyWith(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: kText,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Emotional wellness · This week',
-          style: textTheme.bodySmall?.copyWith(
-            fontSize: 13,
-            color: kText2,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatsRow extends StatelessWidget {
-  const _StatsRow();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 18),
-      decoration: BoxDecoration(
-        color: kSurface2,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBorder),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _StatColumn(
-            value: '12',
-            label: 'Check-ins',
-            textTheme: textTheme,
-          ),
-          Container(
-            width: 1,
-            height: 36,
-            color: kBorder,
-          ),
-          _StatColumn(
-            value: '8',
-            label: 'CBT Done',
-            textTheme: textTheme,
-          ),
-          Container(
-            width: 1,
-            height: 36,
-            color: kBorder,
-          ),
-          _StatColumn(
-            value: '78%',
-            label: 'Wellness %',
-            textTheme: textTheme,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatColumn extends StatelessWidget {
-  const _StatColumn({
-    required this.value,
-    required this.label,
-    required this.textTheme,
-  });
-
-  final String value;
-  final String label;
-  final TextTheme textTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: textTheme.titleMedium?.copyWith(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: kText,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: textTheme.bodySmall?.copyWith(
-            fontSize: 11,
-            color: kText2,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SettingsSection extends StatelessWidget {
-  const _SettingsSection({
-    required this.voiceAnalysisOn,
-    required this.cameraFaceScanOn,
-    required this.checkInRemindersOn,
-    required this.onVoiceAnalysisChanged,
-    required this.onCameraFaceScanChanged,
-    required this.onCheckInRemindersChanged,
-  });
-
-  final bool voiceAnalysisOn;
-  final bool cameraFaceScanOn;
-  final bool checkInRemindersOn;
-  final ValueChanged<bool> onVoiceAnalysisChanged;
-  final ValueChanged<bool> onCameraFaceScanChanged;
-  final ValueChanged<bool> onCheckInRemindersChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Column(
-      children: [
-        _SettingsRow(
-          label: 'Voice Analysis',
-          trailing: ToggleSwitch(
-            value: voiceAnalysisOn,
-            onChanged: onVoiceAnalysisChanged,
-          ),
-          textTheme: textTheme,
-        ),
-        const SizedBox(height: 2),
-        _SettingsRow(
-          label: 'Camera & Face Scan',
-          trailing: ToggleSwitch(
-            value: cameraFaceScanOn,
-            onChanged: onCameraFaceScanChanged,
-          ),
-          textTheme: textTheme,
-        ),
-        const SizedBox(height: 2),
-        _SettingsRow(
-          label: 'Check-In Reminders',
-          trailing: ToggleSwitch(
-            value: checkInRemindersOn,
-            onChanged: onCheckInRemindersChanged,
-          ),
-          textTheme: textTheme,
-        ),
-        const SizedBox(height: 2),
-        _SettingsRow(
-          label: 'Data & Privacy',
-          trailing: const Icon(Icons.chevron_right_rounded,
-              size: 22, color: kText3),
-          textTheme: textTheme,
-        ),
-        const SizedBox(height: 2),
-        _SettingsRow(
-          label: 'Emergency Contact',
-          trailing: const Icon(Icons.chevron_right_rounded,
-              size: 22, color: kText3),
-          textTheme: textTheme,
-        ),
-      ],
-    );
-  }
-}
-
-class _SettingsRow extends StatelessWidget {
-  const _SettingsRow({
-    required this.label,
-    required this.trailing,
-    required this.textTheme,
-  });
-
-  final String label;
-  final Widget trailing;
-  final TextTheme textTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: kSurface2,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: kBorder),
-      ),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: textTheme.bodyMedium?.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: kText,
-            ),
-          ),
-          const Spacer(),
-          trailing,
-        ],
-      ),
-    );
-  }
+      );
+    },
+  );
 }

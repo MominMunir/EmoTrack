@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/colors.dart';
 import '../widgets/input_field.dart';
 import '../widgets/primary_button.dart';
-import 'home_screen.dart';
+import '../services/account_service.dart';
+import 'account_gate.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -19,6 +19,31 @@ class _AuthScreenState extends State<AuthScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   String? _errorText;
+  bool _busy = false;
+
+  Future<void> _run(
+    Future<void> Function() action, {
+    bool navigate = true,
+  }) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _errorText = null;
+    });
+    try {
+      await action();
+      if (mounted && navigate) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const AccountGate()),
+          (_) => false,
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _errorText = AccountService.errorMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -29,6 +54,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _handleSubmit() async {
+    if (_busy) return;
     final isSignIn = _tabIndex == 0;
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
@@ -46,18 +72,14 @@ class _AuthScreenState extends State<AuthScreen> {
       });
       return;
     }
-    final displayName = isSignIn
-        ? (name.isNotEmpty ? name : email.split('@').first)
-        : (name.isNotEmpty ? name : 'there');
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_name', displayName);
-
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => const HomeScreen(),
-      ),
+    if (!isSignIn && (name.isEmpty || name.length > 80)) {
+      setState(() => _errorText = 'Enter a name between 1 and 80 characters.');
+      return;
+    }
+    await _run(
+      () => isSignIn
+          ? AccountService.instance.signIn(email, password)
+          : AccountService.instance.signUp(name, email, password),
     );
   }
 
@@ -88,10 +110,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         alignment: Alignment.center,
-                        child: const Text(
-                          '🧠',
-                          style: TextStyle(fontSize: 20),
-                        ),
+                        child: const Text('🧠', style: TextStyle(fontSize: 20)),
                       ),
                       const SizedBox(width: 10),
                       Text(
@@ -105,19 +124,11 @@ class _AuthScreenState extends State<AuthScreen> {
                     ],
                   ),
                   TextButton(
-                    onPressed: () async {
-                      final navigator = Navigator.of(context);
-                      final prefs = await SharedPreferences.getInstance();
-                      await prefs.setString('user_name', 'there');
-                      if (!mounted) return;
-                      navigator.pushReplacement(
-                        MaterialPageRoute(
-                          builder: (_) => const HomeScreen(),
-                        ),
-                      );
-                    },
+                    onPressed: _busy
+                        ? null
+                        : () => _run(AccountService.instance.enterGuest),
                     child: Text(
-                      'Skip',
+                      'Use locally',
                       style: textTheme.bodySmall?.copyWith(
                         fontSize: 12,
                         color: kText3,
@@ -128,6 +139,11 @@ class _AuthScreenState extends State<AuthScreen> {
                 ],
               ),
               const SizedBox(height: 26),
+              if (AccountService.instance.setupError != null)
+                Text(
+                  AccountService.instance.setupError!,
+                  style: const TextStyle(color: Colors.orange),
+                ),
               Text(
                 isSignIn ? 'Welcome back' : 'Create your account',
                 style: textTheme.headlineSmall?.copyWith(
@@ -182,9 +198,24 @@ class _AuthScreenState extends State<AuthScreen> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: GestureDetector(
-                            onTap: () {
-                              // prototype only
-                            },
+                            onTap: () => _run(() async {
+                              final email = _emailController.text.trim();
+                              if (!email.contains('@')) {
+                                throw StateError('Enter your email first.');
+                              }
+                              await AccountService.instance.resetPassword(
+                                email,
+                              );
+                              if (mounted) {
+                                ScaffoldMessenger.of(this.context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'If an account exists, a password reset email will be sent.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            }, navigate: false),
                             child: Text(
                               'Forgot password?',
                               style: textTheme.bodySmall?.copyWith(
@@ -197,8 +228,12 @@ class _AuthScreenState extends State<AuthScreen> {
                       ],
                       const SizedBox(height: 22),
                       PrimaryButton(
-                        label: isSignIn ? 'Sign In' : 'Create account',
-                        onPressed: _handleSubmit,
+                        label: _busy
+                            ? 'Please wait…'
+                            : isSignIn
+                            ? 'Sign In'
+                            : 'Create account',
+                        onPressed: _busy ? null : _handleSubmit,
                       ),
                       if (_errorText != null) ...[
                         const SizedBox(height: 12),
@@ -214,7 +249,11 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 20),
                       const _AuthDivider(),
                       const SizedBox(height: 16),
-                      const _GoogleButton(),
+                      _GoogleButton(
+                        onTap: _busy
+                            ? null
+                            : () => _run(AccountService.instance.googleSignIn),
+                      ),
                       const SizedBox(height: 24),
                     ],
                   ),
@@ -229,10 +268,7 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 class _AuthTabs extends StatelessWidget {
-  const _AuthTabs({
-    required this.index,
-    required this.onChanged,
-  });
+  const _AuthTabs({required this.index, required this.onChanged});
 
   final int index;
   final ValueChanged<int> onChanged;
@@ -314,52 +350,35 @@ class _AuthDivider extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Row(
       children: [
-        Expanded(
-          child: Container(
-            height: 1,
-            color: kBorder,
-          ),
-        ),
+        Expanded(child: Container(height: 1, color: kBorder)),
         const SizedBox(width: 10),
         Text(
           'or continue with',
-          style: textTheme.bodySmall?.copyWith(
-            fontSize: 12,
-            color: kText3,
-          ),
+          style: textTheme.bodySmall?.copyWith(fontSize: 12, color: kText3),
         ),
         const SizedBox(width: 10),
-        Expanded(
-          child: Container(
-            height: 1,
-            color: kBorder,
-          ),
-        ),
+        Expanded(child: Container(height: 1, color: kBorder)),
       ],
     );
   }
 }
 
 class _GoogleButton extends StatelessWidget {
-  const _GoogleButton();
+  const _GoogleButton({this.onTap});
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return GestureDetector(
-      onTap: () {
-        // prototype only
-      },
+      onTap: onTap,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 13),
         decoration: BoxDecoration(
           color: kSurface2,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: kBorder,
-            width: 1.5,
-          ),
+          border: Border.all(color: kBorder, width: 1.5),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -397,4 +416,3 @@ class _GoogleButton extends StatelessWidget {
     );
   }
 }
-

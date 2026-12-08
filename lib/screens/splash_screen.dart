@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/colors.dart';
 import '../widgets/primary_button.dart';
-import 'auth_screen.dart';
+import 'account_gate.dart';
 import 'onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -150,7 +150,7 @@ class _SplashScreenState extends State<SplashScreen>
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => const AuthScreen(),
+                              builder: (_) => const AccountGate(),
                             ),
                           );
                         },

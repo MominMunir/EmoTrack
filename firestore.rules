@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function approvedClinician(uid) {
+      return get(/databases/$(database)/documents/careClinicians/$(uid)).data.active == true
+        && exists(/databases/$(database)/documents/users/$(uid));
+    }
+    function assigned(patient, clinician, assignment) {
+      let link = get(/databases/$(database)/documents/careAssignments/$(patient)).data;
+      return link.active == true && link.clinicianUid == clinician
+        && link.assignmentId == assignment && patient != clinician
+        && exists(/databases/$(database)/documents/users/$(patient))
+        && approvedClinician(clinician);
+    }
+    function verifiedOwner(uid) {
+      return owner(uid) && request.auth.token.email_verified == true;
+    }
+    function canReadRequest() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && resource.data.clinicianUid == request.auth.uid
+        && approvedClinician(request.auth.uid);
+    }
+    function newCareRequest(patient) {
+      let data = request.resource.data;
+      let consent = get(/databases/$(database)/documents/careConsents/$(patient)).data;
+      return verifiedOwner(patient)
+        && data.keys().hasOnly(['clinicianUid', 'assignmentId', 'requestedAt', 'status'])
+        && data.clinicianUid is string && data.assignmentId is string
+        && assigned(patient, data.clinicianUid, data.assignmentId)
+        && consent.clinicianUid == data.clinicianUid
+        && consent.assignmentId == data.assignmentId
+        && data.requestedAt == request.time && data.status == 'pending';
+    }
+    match /careClinicians/{uid} {
+      allow get: if verifiedOwner(uid);
+    }
+    match /careAssignments/{uid} {
+      allow get: if verifiedOwner(uid);
+    }
+    match /careConsents/{uid} {
+      allow get: if owner(uid);
+      allow delete: if owner(uid);
+      allow create, update: if verifiedOwner(uid)
+        && request.resource.data.keys().hasOnly(['clinicianUid', 'assignmentId', 'enabledAt'])
+        && request.resource.data.clinicianUid is string
+        && request.resource.data.assignmentId is string
+        && request.resource.data.enabledAt == request.time
+        && assigned(uid, request.resource.data.clinicianUid, request.resource.data.assignmentId);
+    }
+    match /careRequests/{patient} {
+      allow get: if owner(patient) || canReadRequest();
+      allow list: if request.query.limit <= 40 && canReadRequest();
+      allow create: if newCareRequest(patient);
+      allow update: if (owner(patient) && newCareRequest(patient) && (
+          resource.data.assignmentId != request.resource.data.assignmentId
+          || (resource.data.status == 'acknowledged'
+            && request.time >= resource.data.requestedAt + duration.value(1, 'd'))))
+        || (canReadRequest() && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acknowledgedAt'])
+          && request.resource.data.status == 'acknowledged'
+          && request.resource.data.acknowledgedAt == request.time);
+      allow delete: if owner(patient);
+    }
+    match /users/{uid} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'goals', 'voiceEnabled', 'cameraEnabled', 'remindersEnabled', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.goals is string && request.resource.data.goals.size() <= 500
+        && request.resource.data.voiceEnabled is bool
+        && request.resource.data.cameraEnabled is bool
+        && request.resource.data.remindersEnabled is bool
+        && request.resource.data.updatedAt is string;
+      match /records/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid)
+          && request.resource.data.keys().hasOnly(['id', 'kind', 'data'])
+          && request.resource.data.id == id
+          && request.resource.data.kind in ['checkin', 'cbt', 'fusion']
+          && request.resource.data.data is map
+          && request.resource.data.data.capturedAt is string;
+      }
+    }
+  }
+}

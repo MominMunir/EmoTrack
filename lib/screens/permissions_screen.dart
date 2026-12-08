@@ -3,7 +3,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../theme/colors.dart';
 import '../widgets/primary_button.dart';
-import 'main_shell_screen.dart';
+import 'account_gate.dart';
 
 /// Shown after onboarding to request camera and microphone permissions.
 /// Requests permissions from the system when user taps "Allow & Continue".
@@ -84,7 +84,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
 
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const MainShellScreen()),
+      MaterialPageRoute(builder: (_) => const AccountGate()),
     );
   }
 
@@ -145,7 +145,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                       : () {
                           Navigator.of(context).pushReplacement(
                             MaterialPageRoute(
-                              builder: (_) => const MainShellScreen(),
+                              builder: (_) => const AccountGate(),
                             ),
                           );
                         },

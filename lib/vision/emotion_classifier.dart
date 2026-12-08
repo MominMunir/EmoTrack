@@ -1,10 +1,13 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:image/image.dart' as img;
 import 'package:onnxruntime_v2/onnxruntime_v2.dart';
+
+import '../services/research_feature_fusion.dart';
 
 class EmotionScore {
   const EmotionScore(this.label, this.score);
@@ -13,9 +16,14 @@ class EmotionScore {
 }
 
 class EmotionPrediction {
-  const EmotionPrediction({required this.top, required this.scores});
+  const EmotionPrediction({
+    required this.top,
+    required this.scores,
+    this.researchFeatures,
+  });
   final EmotionScore top;
   final List<EmotionScore> scores;
+  final List<double>? researchFeatures;
   bool get isConfident => top.score >= 0.50;
 }
 
@@ -34,6 +42,7 @@ class EmotionClassifier {
   final OrtSession _session;
   final List<String> _labels;
   bool _disposed = false;
+  Future<void> _inferenceTail = Future<void>.value();
 
   List<String> get labels => List<String>.unmodifiable(_labels);
 
@@ -69,20 +78,25 @@ class EmotionClassifier {
   Future<EmotionPrediction> predictBytes(
     Uint8List bytes, {
     bool useTta = true,
+    bool includeResearchFeatures = false,
   }) async {
     if (_disposed) throw StateError('EmotionClassifier has been disposed.');
 
-    final Float32List tensor = _preprocess(bytes);
-    final List<double> probs1 = _softmax(await _runOnce(tensor));
-    if (!useTta) return _toPrediction(probs1);
+    final input = await prepareFaceInput(
+      bytes,
+      flip: useTta,
+      includeResearchFeatures: includeResearchFeatures,
+    );
+    final List<double> probs1 = _softmax(await _runOnce(input.base));
+    if (!useTta) return _toPrediction(probs1, input.researchFeatures);
 
-    final List<double> probs2 = _softmax(await _runOnce(_horizontalFlip(tensor)));
+    final List<double> probs2 = _softmax(await _runOnce(input.flipped!));
     final List<double> averaged = List<double>.generate(
       probs1.length,
       (int i) => (probs1[i] + probs2[i]) / 2.0,
       growable: false,
     );
-    return _toPrediction(averaged);
+    return _toPrediction(averaged, input.researchFeatures);
   }
 
   void dispose() {
@@ -92,7 +106,131 @@ class EmotionClassifier {
     OrtEnv.instance.release();
   }
 
-  Future<List<double>> _runOnce(Float32List tensorData) async {
+  /// Model-agnostic sensitivity map for the actual horizontal-flip TTA score.
+  /// Positive drops mean masking that tile reduced the chosen class score.
+  /// This is not proof of emotion, causality, or anatomical feature attribution.
+  Future<
+    ({
+      Uint8List png,
+      String label,
+      double baseline,
+      double maxDrop,
+      List<double> drops,
+    })
+  >
+  explainOcclusion(
+    Uint8List bytes, {
+    String? targetLabel,
+    bool Function()? cancelled,
+  }) async {
+    if (_disposed) throw StateError('EmotionClassifier has been disposed.');
+    void checkCancellation() {
+      if (cancelled?.call() == true) throw StateError('Explanation cancelled');
+    }
+
+    checkCancellation();
+    final input = await prepareFaceInput(bytes, flip: true);
+    checkCancellation();
+    Future<List<double>> probabilities(
+      Float32List base,
+      Float32List flipped,
+    ) async {
+      final a = _softmax(await _runOnce(base));
+      checkCancellation();
+      final b = _softmax(await _runOnce(flipped));
+      return List.generate(a.length, (i) => (a[i] + b[i]) / 2);
+    }
+
+    final baseline = await probabilities(input.base, input.flipped!);
+    if (baseline.any((v) => !v.isFinite)) {
+      throw StateError('Invalid explanation scores');
+    }
+    var target = 0;
+    for (var i = 1; i < baseline.length; i++) {
+      if (baseline[i] > baseline[target]) target = i;
+    }
+    if (targetLabel != null) {
+      target = _labels.indexOf(targetLabel);
+      if (target < 0) throw StateError('Unsupported explanation target');
+    }
+    const grid = 5;
+    final drops = <double>[];
+    final base = Float32List.fromList(input.base);
+    final flipped = Float32List.fromList(input.flipped!);
+    final zeroRow = Float32List(_inputSize ~/ grid);
+    for (var row = 0; row < grid; row++) {
+      for (var col = 0; col < grid; col++) {
+        checkCancellation();
+        final mirrorCol = grid - 1 - col;
+        _updateTile(base, row, col, grid, zeroRow);
+        _updateTile(flipped, row, mirrorCol, grid, zeroRow);
+        final scores = await probabilities(base, flipped);
+        if (scores.any((v) => !v.isFinite)) {
+          throw StateError('Invalid explanation scores');
+        }
+        drops.add(baseline[target] - scores[target]);
+        _updateTile(base, row, col, grid, input.base, restore: true);
+        _updateTile(
+          flipped,
+          row,
+          mirrorCol,
+          grid,
+          input.flipped!,
+          restore: true,
+        );
+      }
+    }
+    checkCancellation();
+    final maxDrop = drops.fold<double>(0, math.max);
+    final png = await encodeFaceHeatmap(input.resized, drops, maxDrop);
+    checkCancellation();
+    return (
+      png: png,
+      label: _labels[target],
+      baseline: baseline[target],
+      maxDrop: maxDrop,
+      drops: List<double>.unmodifiable(drops),
+    );
+  }
+
+  static void _updateTile(
+    Float32List tensor,
+    int row,
+    int col,
+    int grid,
+    Float32List source, {
+    bool restore = false,
+  }) {
+    final left = col * _inputSize ~/ grid;
+    final right = (col + 1) * _inputSize ~/ grid;
+    for (var channel = 0; channel < 3; channel++) {
+      for (
+        var y = row * _inputSize ~/ grid;
+        y < (row + 1) * _inputSize ~/ grid;
+        y++
+      ) {
+        final offset = channel * _planeSize + y * _inputSize;
+        tensor.setRange(
+          offset + left,
+          offset + right,
+          source,
+          restore ? offset + left : 0,
+        );
+      }
+    }
+  }
+
+  Future<List<double>> _runOnce(Float32List tensorData) {
+    final run = _inferenceTail.then((_) => _runNative(tensorData));
+    _inferenceTail = run.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return run;
+  }
+
+  Future<List<double>> _runNative(Float32List tensorData) async {
+    if (_disposed) throw StateError('EmotionClassifier has been disposed.');
     final OrtValueTensor input = OrtValueTensor.createTensorWithDataList(
       tensorData,
       <int>[1, 3, _inputSize, _inputSize],
@@ -118,7 +256,11 @@ class EmotionClassifier {
     }
   }
 
-  Float32List _preprocess(Uint8List bytes) {
+  static PreparedFaceInput _prepare(
+    Uint8List bytes,
+    bool flip,
+    bool includeResearchFeatures,
+  ) {
     final img.Image? decoded = img.decodeImage(bytes);
     if (decoded == null) throw StateError('Could not decode image.');
 
@@ -139,10 +281,17 @@ class EmotionClassifier {
         buffer[2 * _planeSize + idx] = (pixel.bNormalized - _mean[2]) / _std[2];
       }
     }
-    return buffer;
+    return (
+      base: buffer,
+      flipped: flip ? _horizontalFlip(buffer) : null,
+      resized: resized,
+      researchFeatures: includeResearchFeatures
+          ? ResearchFusionFeatures.face(decoded)
+          : null,
+    );
   }
 
-  Float32List _horizontalFlip(Float32List src) {
+  static Float32List _horizontalFlip(Float32List src) {
     final Float32List dst = Float32List(_tensorLength);
     for (int c = 0; c < 3; c++) {
       final int planeOffset = c * _planeSize;
@@ -188,11 +337,60 @@ class EmotionClassifier {
     return exps.map((double v) => v / sumExp).toList(growable: false);
   }
 
-  EmotionPrediction _toPrediction(List<double> probs) {
+  EmotionPrediction _toPrediction(List<double> probs, List<double>? features) {
     final List<EmotionScore> scores = <EmotionScore>[
-      for (int i = 0; i < _labels.length; i++) EmotionScore(_labels[i], probs[i]),
+      for (int i = 0; i < _labels.length; i++)
+        EmotionScore(_labels[i], probs[i]),
     ]..sort((EmotionScore a, EmotionScore b) => b.score.compareTo(a.score));
 
-    return EmotionPrediction(top: scores.first, scores: scores);
+    return EmotionPrediction(
+      top: scores.first,
+      scores: scores,
+      researchFeatures: features,
+    );
   }
 }
+
+typedef PreparedFaceInput = ({
+  Float32List base,
+  Float32List? flipped,
+  img.Image resized,
+  List<double>? researchFeatures,
+});
+
+/// The worker returns the normalized tensor and optional research descriptors.
+Future<PreparedFaceInput> prepareFaceInput(
+  Uint8List bytes, {
+  required bool flip,
+  bool includeResearchFeatures = false,
+}) => Isolate.run(
+  () => EmotionClassifier._prepare(bytes, flip, includeResearchFeatures),
+);
+
+/// Encode the same resized image used by the classifier, with positive drops
+/// shown in red. The caller no longer needs the resized image after this call.
+Future<Uint8List> encodeFaceHeatmap(
+  img.Image resized,
+  List<double> drops,
+  double maxDrop,
+) => Isolate.run(() {
+  const size = EmotionClassifier._inputSize;
+  const grid = 5;
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      final index = (y * grid ~/ size) * grid + x * grid ~/ size;
+      final alpha = maxDrop <= 0
+          ? 0.0
+          : (drops[index] / maxDrop).clamp(0.0, 1.0) * .65;
+      final pixel = resized.getPixel(x, y);
+      resized.setPixelRgb(
+        x,
+        y,
+        pixel.r * (1 - alpha) + 255 * alpha,
+        pixel.g * (1 - alpha),
+        pixel.b * (1 - alpha),
+      );
+    }
+  }
+  return Uint8List.fromList(img.encodePng(resized));
+});

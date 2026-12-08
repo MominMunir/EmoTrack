@@ -13,13 +13,17 @@ EmoTrack is an Android-first emotional wellness app built with Flutter, Kotlin a
 | Insights and wellness | Saved history drives wellness scores, emotion distributions and recurring context comparisons. Users can opt in to a next-day estimate of their logged score when history supports it. Guided exercises include a breathing timer, step checklists and a session-only reflection field. Home can show an in-app check-in reminder. |
 | Accounts and support | Guest mode stores locally. Configured Firebase accounts sync profiles and records under UID-scoped rules. Trusted contacts stay on the device. Android report sharing uses a preview and privacy filters, with notes and transcripts off by default. An assigned clinician can receive a minimal follow-up request from a consented Critical check-in when the care workflow is configured. |
 
-## Android Studio screenshots
+## App screenshots
 
-These source views show how each feature is wired in Android Studio. Runtime capture requires an APK compatible with the target device.
+These screens were captured from the Flutter app at phone size using sample check-in history.
 
-| Video Check-in | Insights | Guided wellness |
+| Home | Mood check-in | Insights |
 | --- | --- | --- |
-| [![Video research comparison source](screenshots/android-studio-video-checkin.png)](screenshots/android-studio-video-checkin.png) | [![History-backed Insights source](screenshots/android-studio-insights.png)](screenshots/android-studio-insights.png) | [![Guided wellness source](screenshots/android-studio-wellness.png)](screenshots/android-studio-wellness.png) |
+| [![EmoTrack Home](screenshots/app-home.png)](screenshots/app-home.png) | [![Mood selection and intensity](screenshots/app-check-in.png)](screenshots/app-check-in.png) | [![Wellness score and emotion distribution](screenshots/app-insights.png)](screenshots/app-insights.png) |
+
+| Wellness | Box breathing | Report privacy |
+| --- | --- | --- |
+| [![Guided exercise library](screenshots/app-wellness.png)](screenshots/app-wellness.png) | [![Active box breathing timer](screenshots/app-breathing.png)](screenshots/app-breathing.png) | [![Wellness report privacy controls](screenshots/app-report.png)](screenshots/app-report.png) |
 
 ## Run locally
 

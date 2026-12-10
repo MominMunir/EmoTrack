@@ -96,6 +96,8 @@ flutter:
     - assets/
     - assets/models/
     - assets/icon/
+    # Keep the quantized text model here. Reference exports go in reference/.
+    # Flutter includes only direct files from this directory entry.
     - assets/emotion_model_output/
     - assets/emotion_model_output/tokenizer/
 

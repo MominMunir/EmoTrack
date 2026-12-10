@@ -40,7 +40,7 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
-pubspec.lock
+# Keep pubspec.lock for reproducible Flutter application dependencies.
 
 # Symbolication related
 app.*.symbols
@@ -103,6 +103,7 @@ backend/__pycache__/
 # Project folders
 # ═══════════════════════════════════════════════════════════════════════════════
 documentation/
+/documents/
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Secrets / credentials (NEVER commit these)
@@ -118,4 +119,5 @@ service-account*.json
 # Miscellaneous project files that shouldn't be in the repo
 # ═══════════════════════════════════════════════════════════════════════════════
 *.zip
+.local-tools/
 remixed-*.html

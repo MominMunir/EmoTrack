@@ -103,7 +103,10 @@ class _MultimodalFusionScreenState extends State<MultimodalFusionScreen> {
     final byChannel = {for (final e in _state.evidence) e.modality: e};
     final behavior = _state.latestBehavior;
     return Scaffold(
-      appBar: AppBar(title: const Text('Multimodal Analysis')),
+      appBar: AppBar(
+        surfaceTintColor: Colors.transparent,
+        title: const Text('Multimodal Analysis'),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),

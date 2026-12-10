@@ -767,6 +767,7 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
     ];
     return Scaffold(
       appBar: AppBar(
+        surfaceTintColor: Colors.transparent,
         title: const Text('Video Check-in'),
         actions: [
           IconButton(

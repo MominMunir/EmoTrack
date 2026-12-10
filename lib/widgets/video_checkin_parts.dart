@@ -49,33 +49,29 @@ class CheckinSection extends StatelessWidget {
   );
 }
 
+/// Uppercase, letter-spaced heading used across Insights, Profile and CBT.
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.icon});
   final String text;
+
+  /// Kept for call-site compatibility; headings match the app without icons.
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
-    child: Row(
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 18, color: kText2),
-          const SizedBox(width: 8),
-        ],
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: kText2,
-                letterSpacing: .3,
-              ),
-            ),
-          ),
+    child: Semantics(
+      header: true,
+      label: text,
+      excludeSemantics: true,
+      child: Text(
+        text.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          fontSize: 11,
+          letterSpacing: 1.8,
+          color: kText2,
         ),
-      ],
+      ),
     ),
   );
 }

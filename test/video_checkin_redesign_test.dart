@@ -202,7 +202,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Combined result'), findsOneWidget);
+      expect(find.text('COMBINED RESULT'), findsOneWidget);
       expect(find.text('No clear combined result'), findsOneWidget);
       expect(
         find.textContaining('Not in the combined check: Face.'),
@@ -251,7 +251,7 @@ void main() {
         ),
       );
       expect(
-        find.text('Trained feature fusion research comparison'),
+        find.text('TRAINED FEATURE FUSION RESEARCH COMPARISON'),
         findsOneWidget,
       );
       expect(find.text('Not available for this clip'), findsOneWidget);

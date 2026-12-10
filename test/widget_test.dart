@@ -75,14 +75,16 @@ void main() {
     EmotionStateService.instance.clear();
     await tester.pumpWidget(const MaterialApp(home: MultimodalFusionScreen()));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Collect a valid text, voice or face signal to begin.'),
-      findsOneWidget,
-    );
     expect(find.text('Text check-in'), findsOneWidget);
     expect(find.text('Voice'), findsOneWidget);
     expect(find.text('Face'), findsOneWidget);
     expect(find.text('Eye & head'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('No combined result yet'),
+      200,
+    );
+    expect(find.textContaining('No combined result yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 }

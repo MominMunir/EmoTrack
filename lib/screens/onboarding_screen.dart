@@ -151,7 +151,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       )
                     else
                       PrimaryButton(
-                        label: 'All done — Let\'s start 🎉',
+                        label: 'All done, let\'s start 🎉',
                         onPressed: () {
                           Navigator.of(context).pushReplacement(
                             MaterialPageRoute(

@@ -117,21 +117,34 @@ void main() {
     },
   );
 
-  testWidgets('box breathing timer starts at four and can pause', (
-    tester,
-  ) async {
-    await _app(
-      tester,
-      CbtExerciseScreen(
-        intervention: WellnessExercise.breathing.intervention(),
-      ),
-    );
-    await _tap(tester, find.text('Start breathing timer'));
-    expect(find.text('Inhale · 4'), findsOneWidget);
-    await _tap(tester, find.text('Pause breathing timer'));
-    expect(find.text('Start breathing timer'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+  testWidgets(
+    'box breathing timer starts at four and can pause, resume, and reset',
+    (tester) async {
+      await _app(
+        tester,
+        CbtExerciseScreen(
+          intervention: WellnessExercise.breathing.intervention(),
+        ),
+      );
+      expect(find.text('Ready · 4s rhythm'), findsOneWidget);
+      await _tap(tester, find.text('Start'));
+      expect(find.text('Inhale · 4'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Inhale · 2'), findsOneWidget);
+      await _tap(tester, find.text('Pause'));
+      expect(find.text('Resume'), findsOneWidget);
+      expect(find.text('Reset'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Inhale · 2'), findsOneWidget);
+      await _tap(tester, find.text('Resume'));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Hold · 4'), findsOneWidget);
+      await _tap(tester, find.text('Reset'));
+      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('Ready · 4s rhythm'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'Home quick actions open back routes and the shared tab bar still switches tabs',

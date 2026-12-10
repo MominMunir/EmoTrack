@@ -323,7 +323,11 @@ class AccountService extends ChangeNotifier {
     }
   }
 
-  Future<void> updateProfile(Map<String, dynamic> fields) async {
+  Future<void> updateProfile(
+    Map<String, dynamic> fields, {
+    String? expectedScope,
+  }) async {
+    if (expectedScope != null) _checkScope(expectedScope);
     if (_deleting) throw StateError('Account deletion is in progress.');
     final uid = _uid;
     await _store!.profile(uid, {

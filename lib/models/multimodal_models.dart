@@ -48,7 +48,7 @@ class BehavioralSignal {
       ? blinkCount * 60 / durationSeconds
       : null;
   List<String> get observations => [
-    'Head orientation suggests $gazeDirection gaze (approximate).',
+    'Head orientation: $gazeDirection (approximate, not eye tracking).',
     blinkRate == null
         ? 'Blink rate unavailable: collect at least 20 seconds with both eyes clearly visible.'
         : 'Estimated blink rate: ${blinkRate!.toStringAsFixed(1)}/min.',

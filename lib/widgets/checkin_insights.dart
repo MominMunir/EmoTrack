@@ -4,8 +4,16 @@ import 'fusion_summary.dart';
 
 /// Everyday view. Measurements stay distinct from model attribution and mood.
 class CheckinInsights extends StatelessWidget {
-  const CheckinInsights({super.key, required this.result});
+  const CheckinInsights({
+    super.key,
+    required this.result,
+    this.showSummary = true,
+    this.showSignals = true,
+  });
   final VideoCheckinResult result;
+
+  /// The redesigned video screen shows these in its own cards.
+  final bool showSummary, showSignals;
   @override
   Widget build(BuildContext context) {
     final face = result.evidence.where((e) => e.modality == 'face').firstOrNull;
@@ -19,38 +27,42 @@ class CheckinInsights extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (result.fusion != null)
-          FusionSummary(result: result.fusion!, showDebug: false)
-        else ...[
-          Text(
-            'No clear result',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const Text('Try again with clear speech and one well-lit face.'),
+        if (showSummary) ...[
+          if (result.fusion != null)
+            FusionSummary(result: result.fusion!, showDebug: false)
+          else ...[
+            Text(
+              'No clear result',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const Text('Try again with clear speech and one well-lit face.'),
+          ],
+          const SizedBox(height: 12),
         ],
-        const SizedBox(height: 12),
-        _signal(
-          'Voice expression',
-          result.voice == null || result.voice?.status == 'unavailable'
-              ? 'Voice analysis unavailable'
-              : result.voice?.isReliable == true
-              ? result.voice!.displayLabel
-              : 'Not clear enough to estimate',
-        ),
-        _signal(
-          'Emotion in your words',
-          result.text?.label ?? 'No usable text result',
-        ),
-        _signal(
-          'Facial expression',
-          faceScores?.isNotEmpty == true
-              ? faceScores!.first.key
-              : 'Not clear enough to estimate',
-        ),
-        if (result.evidence.length < 3)
-          const Text(
-            'Some signals were unavailable or uncertain. They were not used to guess a combined emotion.',
+        if (showSignals) ...[
+          _signal(
+            'Voice expression',
+            result.voice == null || result.voice?.status == 'unavailable'
+                ? 'Voice analysis unavailable'
+                : result.voice?.isReliable == true
+                ? result.voice!.displayLabel
+                : 'Not clear enough to estimate',
           ),
+          _signal(
+            'Emotion in your words',
+            result.text?.label ?? 'No usable text result',
+          ),
+          _signal(
+            'Facial expression',
+            faceScores?.isNotEmpty == true
+                ? faceScores!.first.key
+                : 'Not clear enough to estimate',
+          ),
+          if (result.evidence.length < 3)
+            const Text(
+              'Some signals were unavailable or uncertain. They were not used to guess a combined emotion.',
+            ),
+        ],
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: const Text('What you said'),
@@ -64,7 +76,7 @@ class CheckinInsights extends StatelessWidget {
         ),
         if (behavior != null && behavior.sampleCount > 0) ...[
           Text(
-            'Eye and head observations',
+            'Eye and head movement',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           Text(
@@ -82,7 +94,9 @@ class CheckinInsights extends StatelessWidget {
             ),
           if (behavior.gazeDirection != 'Unavailable' &&
               behavior.gazeDirection != 'gazeUnavailable')
-            Text('Head direction: ${behavior.gazeDirection} (approximate).'),
+            Text(
+              'Head orientation: ${behavior.gazeDirection} (approximate, not eye tracking).',
+            ),
           Text(
             'Face visible in ${(behavior.facePresence * 100).round()}% of sampled frames.',
           ),

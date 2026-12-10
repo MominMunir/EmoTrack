@@ -24,6 +24,8 @@ import '../widgets/fusion_summary.dart';
 import '../widgets/face_crop_preview_panel.dart';
 import '../widgets/checkin_insights.dart';
 import '../widgets/care_follow_up_option.dart';
+import '../widgets/video_checkin_parts.dart';
+import '../theme/colors.dart';
 
 class VideoCheckinScreen extends StatefulWidget {
   const VideoCheckinScreen({super.key});
@@ -563,7 +565,7 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
       if (mounted && generation == _generation) {
         setState(
           () => _error =
-              'Could not import video. Choose a valid 1–35 second video under 80 MiB.',
+              'Could not import video. Choose a valid 1 to 35 second video under 80 MiB.',
         );
       }
     } finally {
@@ -675,13 +677,65 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
     }
   }
 
+  CheckinStep get _step => _result != null && !_busy && !_recording
+      ? CheckinStep.review
+      : _recording || _busy
+      ? CheckinStep.record
+      : CheckinStep.setup;
+
   @override
   Widget build(BuildContext context) {
     final camera = _camera;
     final result = _result;
-    final followUp = _followUp;
     final blocked =
         _changing || _busy || _saving || _initializing || _exporting;
+    final capture = <Widget>[
+      _previewArea(camera),
+      const SizedBox(height: 12),
+      AnimatedSwitcher(
+        duration: motion(context, 220),
+        child: _recording
+            ? RecordingStatusCard(
+                key: const ValueKey('recording'),
+                elapsedSeconds: _elapsedSeconds,
+                totalSeconds: _seconds,
+              )
+            : _busy
+            ? AnalysisProgressCard(
+                key: const ValueKey('analysing'),
+                progress: _progress,
+                footer: _cropPreviews.isEmpty
+                    ? null
+                    : ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: const Text('Facial processing preview'),
+                        children: [
+                          FaceCropPreviewPanel(previews: _cropPreviews),
+                        ],
+                      ),
+              )
+            : const SizedBox.shrink(key: ValueKey('idle')),
+      ),
+      if (_error != null) ...[
+        const SizedBox(height: 12),
+        CheckinErrorCard(
+          message: _error!,
+          retryLabel: 'Dismiss and try again',
+          onRetry: blocked
+              ? null
+              : () {
+                  setState(() => _error = null);
+                  if (_camera == null) unawaited(_initCamera());
+                },
+        ),
+      ],
+      if (!_recording && !_busy) ...[
+        const SizedBox(height: 12),
+        _setupCard(blocked),
+      ],
+      const SizedBox(height: 16),
+      _primaryAction(blocked, camera),
+    ];
     return Scaffold(
       appBar: AppBar(
         title: const Text('Video Check-in'),
@@ -695,24 +749,76 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
           ),
         ],
       ),
-      body: ListView(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+          children: [
+            CheckinStepStrip(step: _step),
+            const SizedBox(height: 14),
+            if (result == null)
+              const Text(
+                'Record or upload one short video. The app looks at your words, your voice and your face, then shows what each one found.',
+                style: TextStyle(color: kText2),
+              ),
+            if (result == null) const SizedBox(height: 14),
+            if (result != null && !_busy && !_recording) ...[
+              ..._resultsSection(result),
+              const SizedBox(height: 28),
+              const SectionLabel(
+                'Start another check-in',
+                icon: Icons.videocam_outlined,
+              ),
+            ],
+            ...capture,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _placeholder(IconData icon, String message, {Widget? action}) =>
+      Container(
+        constraints: const BoxConstraints(minHeight: 180),
         padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: kSurface2,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: kBorder),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 36, color: kText2),
+            const SizedBox(height: 10),
+            Text(message, textAlign: TextAlign.center),
+            ?action,
+          ],
+        ),
+      );
+
+  Widget _previewArea(CameraController? camera) {
+    if (!VideoMediaAdapter.supported) {
+      return _placeholder(
+        Icons.phone_android,
+        'Unified video recording currently supports Android. Use the separate analysis screens on other platforms.',
+      );
+    }
+    if (!_profileEnabled) {
+      return _placeholder(
+        Icons.no_photography_outlined,
+        'Enable camera and voice analysis in Profile before starting.',
+      );
+    }
+    if (camera != null && camera.value.isInitialized) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Record or upload one video. Voice, spoken words, facial expression and eye/head observations.',
-          ),
-          const SizedBox(height: 12),
-          if (!VideoMediaAdapter.supported)
-            const Text(
-              'Unified video recording currently supports Android. Use the separate analysis screens on other platforms.',
-            )
-          else if (!_profileEnabled)
-            const Text(
-              'Enable camera and voice analysis in Profile before starting.',
-            )
-          else if (camera != null && camera.value.isInitialized)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+          Semantics(
+            label: _recording
+                ? 'Camera preview, recording'
+                : 'Camera preview with face outline guide',
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
               child: CameraPreview(
                 camera,
                 child: _recording || _busy
@@ -729,52 +835,83 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
                         ),
                       ),
               ),
-            )
-          else if (_uploadedVideo != null || _pickingVideo)
-            const Text('Camera paused while selecting an uploaded video.')
-          else if (_initializing)
-            const Center(child: CircularProgressIndicator())
-          else
-            Text(_cameraError ?? 'Camera paused. Tap Retry to reopen it.'),
-          if (!_recording &&
-              !_busy &&
-              !_initializing &&
-              !_pickingVideo &&
-              _uploadedVideo == null &&
-              _camera == null &&
-              VideoMediaAdapter.supported &&
-              _profileEnabled)
-            TextButton(
-              onPressed: () => _initCamera(),
-              child: const Text('Retry camera'),
             ),
-          const SizedBox(height: 12),
-          if (_recording)
-            Text(
-              '● Recording · $_elapsedSeconds / $_seconds seconds',
-              style: const TextStyle(
-                color: Colors.redAccent,
-                fontWeight: FontWeight.bold,
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Face outlines are only a preview guide. Expression, eye and head analysis run on the recorded video after you stop.',
+            style: TextStyle(color: kText2, fontSize: 12.5),
+          ),
+        ],
+      );
+    }
+    if (_uploadedVideo != null || _pickingVideo) {
+      return _placeholder(
+        Icons.video_file_outlined,
+        _pickingVideo
+            ? 'Choosing a video. The camera is paused.'
+            : 'Camera paused while an uploaded video is selected.',
+      );
+    }
+    if (_initializing) {
+      return _placeholder(
+        Icons.videocam_outlined,
+        'Opening the camera…',
+        action: const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.4),
+          ),
+        ),
+      );
+    }
+    return _placeholder(
+      Icons.videocam_off_outlined,
+      _cameraError ?? 'Camera paused. Tap Retry camera to reopen it.',
+      action: _recording || _busy
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextButton.icon(
+                onPressed: () => _initCamera(),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Retry camera'),
               ),
             ),
+    );
+  }
+
+  Widget _setupCard(bool blocked) {
+    final locked = blocked || _recording;
+    return CheckinSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionLabel('Before you record', icon: Icons.tune_rounded),
+          const Text('Recording length'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final n in [10, 20, 25])
+                ChoiceChip(
+                  label: Text('$n seconds'),
+                  tooltip: 'Record for $n seconds',
+                  selected: _seconds == n,
+                  onSelected: locked
+                      ? null
+                      : (_) => setState(() => _seconds = n),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
           const Text(
-            'Face outlines are a preview aid. Expression and eye/head analysis run on the recorded video after stopping.',
+            'Use 20 to 25 seconds for a blink-rate estimate. Speak naturally in English in good light with one face visible.',
+            style: TextStyle(color: kText2, fontSize: 12.5),
           ),
-          DropdownButtonFormField<int>(
-            initialValue: _seconds,
-            decoration: const InputDecoration(labelText: 'Recording duration'),
-            items: [10, 20, 25]
-                .map(
-                  (n) => DropdownMenuItem(value: n, child: Text('$n seconds')),
-                )
-                .toList(),
-            onChanged: blocked || _recording
-                ? null
-                : (value) => setState(() => _seconds = value!),
-          ),
-          const Text(
-            'Use 20–25 seconds for blink-rate estimates. Speak naturally in English and keep one face clearly visible.',
-          ),
+          const Divider(height: 24),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: _consent,
@@ -782,7 +919,7 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
             subtitle: const Text(
               'Video and images stay on this device. Audio goes to AWS and Groq STT. Saving keeps the transcript and results, not raw video.',
             ),
-            onChanged: blocked || _recording
+            onChanged: locked
                 ? null
                 : (value) => setState(() => _consent = value ?? false),
           ),
@@ -791,33 +928,13 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
               key: ValueKey(AccountService.instance.scope),
               service: service,
               selected: _careAssignment,
-              onChanged: blocked || _recording
+              onChanged: locked
                   ? null
                   : (value) => setState(() {
                       _careScope = AccountService.instance.scope;
                       _careAssignment = value;
                     }),
             ),
-          OutlinedButton.icon(
-            onPressed:
-                blocked ||
-                    _recording ||
-                    !_foreground ||
-                    !_consent ||
-                    !_profileEnabled ||
-                    !VideoMediaAdapter.supported
-                ? null
-                : _pickVideo,
-            icon: const Icon(Icons.video_library),
-            label: Text(
-              _pickingVideo
-                  ? 'Importing video…'
-                  : 'Upload video (up to 35 seconds)',
-            ),
-          ),
-          const Text(
-            'Videos must be 1–35 seconds and at most 80 MiB. Only a temporary local copy is analysed; your original stays unchanged. No automatic trimming.',
-          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Include model explanations'),
@@ -825,7 +942,7 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
               'Optional facial heatmap and voice moments. Takes extra time and sends audio to AWS again; no extra media is saved.',
             ),
             value: _includeExplanations,
-            onChanged: blocked || _recording
+            onChanged: locked
                 ? null
                 : (value) => setState(() => _includeExplanations = value),
           ),
@@ -834,23 +951,47 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
               contentPadding: EdgeInsets.zero,
               title: const Text('Compare trained feature fusion'),
               subtitle: const Text(
-                'Research comparison for 3–14 second English clips with usable words, voice and face.',
+                'Research comparison only. Needs a 3 to 14 second English clip with usable words, voice and face. Choose 10 seconds.',
               ),
               value: _compareResearchFusion,
-              onChanged: blocked || _recording
+              onChanged: locked
                   ? null
                   : (value) => setState(() => _compareResearchFusion = value),
             ),
-          if (_uploadedVideo != null) ...[
-            Text(
-              'Selected video: ${(_uploadedVideo!.durationMs / 1000).toStringAsFixed(1)} seconds',
-            ),
-            FilledButton.icon(
-              onPressed: blocked || !_foreground || !_consent
+          const Divider(height: 24),
+          if (_uploadedVideo == null) ...[
+            OutlinedButton.icon(
+              onPressed:
+                  locked ||
+                      !_foreground ||
+                      !_consent ||
+                      !_profileEnabled ||
+                      !VideoMediaAdapter.supported
                   ? null
-                  : _analyseUploadedVideo,
-              icon: const Icon(Icons.analytics),
-              label: const Text('Analyse uploaded video'),
+                  : _pickVideo,
+              icon: const Icon(Icons.video_library_outlined),
+              label: Text(
+                _pickingVideo
+                    ? 'Importing video…'
+                    : 'Upload a video instead (up to 35 seconds)',
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Videos must be 1 to 35 seconds and at most 80 MiB. Only a temporary local copy is analysed; your original stays unchanged. No automatic trimming.',
+              style: TextStyle(color: kText2, fontSize: 12.5),
+            ),
+          ] else ...[
+            Row(
+              children: [
+                const Icon(Icons.video_file_outlined, color: kAccent3),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Selected video: ${(_uploadedVideo!.durationMs / 1000).toStringAsFixed(1)} seconds',
+                  ),
+                ),
+              ],
             ),
             TextButton(
               onPressed: blocked
@@ -865,307 +1006,357 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
               child: const Text('Discard selection and record instead'),
             ),
           ],
-          FilledButton.icon(
-            onPressed:
-                blocked ||
-                    !_foreground ||
-                    !_profileEnabled ||
-                    camera == null ||
-                    (!_recording && !_consent)
-                ? null
-                : _recording
-                ? _stop
-                : _start,
-            icon: Icon(_recording ? Icons.stop : Icons.videocam),
-            label: Text(
-              _recording ? 'Stop and analyse' : 'Record video check-in',
-            ),
-          ),
-          if (_busy) ...[
-            const SizedBox(height: 12),
-            const LinearProgressIndicator(),
-            Text(_progress),
-          ],
-          if (_busy)
-            ExpansionTile(
-              title: const Text('Facial processing preview'),
-              children: [FaceCropPreviewPanel(previews: _cropPreviews)],
-            ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(_error!),
-            ),
-          if (result != null) ...[
-            const Divider(height: 32),
-            CheckinInsights(result: result),
-            if (result.researchFusionRequested)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Trained feature fusion (research)'),
-                subtitle: Text(
-                  result.researchFusionLabel == null
-                      ? 'Comparison unavailable. This experiment needs its model and a 3–14 second English clip with clear speech and a clear view of one face.'
-                      : 'Estimated expression: ${result.researchFusionLabel}. Uses features from words, voice and face. The estimate is for research comparison.',
-                ),
-              ),
-            ExpansionTile(
-              title: const Text('Debug & evaluation details'),
-              children: [
-                ExpansionTile(
-                  title: const Text('Processing timings'),
-                  children: [
-                    for (final e in result.timingsMs.entries)
-                      Text(
-                        '${e.key}: ${(e.value / 1000).toStringAsFixed(2)} s',
-                      ),
-                    const Text(
-                      'Parallel stages overlap. Do not add these durations.',
-                    ),
-                    if (result.mediaDiagnostics.isNotEmpty) ...[
-                      Text(
-                        'Frame decoder: ${result.mediaDiagnostics['frameMethod'] ?? 'unavailable'}',
-                      ),
-                      Text(
-                        'Extracted samples: ${result.mediaDiagnostics['returnedSamples'] ?? '?'} / ${result.mediaDiagnostics['requestedSamples'] ?? '?'}',
-                      ),
-                      if (result.mediaDiagnostics['compatibilityFallback'] ==
-                          true)
-                        const Text(
-                          'Compatibility decoder used for this video.',
-                        ),
-                    ],
-                    if (result.text?.documentAnalysis != null)
-                      Text(
-                        'Transcript: ${result.text!.documentAnalysis!['coveredTokens']}/${result.text!.documentAnalysis!['contentTokens']} tokens in ${result.text!.documentAnalysis!['windowCount']} windows.',
-                      ),
-                    Text(
-                      'Audio explanation: ${result.voice?.explanation?['status'] ?? 'not requested or unavailable'}',
-                    ),
-                  ],
-                ),
-                FaceCropPreviewPanel(previews: _cropPreviews),
-                if (result.fusion == null) const Text('Not enough evidence'),
-                if (result.fusion != null)
-                  FusionSummary(
-                    result: result.fusion!,
-                    supportedSubset: _supportedSubset,
-                  ),
-                ListTile(
-                  title: const Text('Voice'),
-                  subtitle: Text(
-                    result.voice?.isReliable == true
-                        ? result.voice!.displayLabel
-                        : 'Unavailable or uncertain',
-                  ),
-                ),
-                ListTile(
-                  title: const Text('Spoken words'),
-                  subtitle: Text(
-                    result.voice?.hasTranscript == true
-                        ? result.voice!.transcript
-                        : 'No transcript available',
-                  ),
-                ),
-                ListTile(
-                  title: const Text('Text emotion'),
-                  subtitle: Text(result.text?.label ?? 'Unavailable'),
-                ),
-                ListTile(
-                  title: const Text('Facial expression'),
-                  subtitle: Text(() {
-                    final face = result.evidence
-                        .where((e) => e.modality == 'face')
-                        .firstOrNull;
-                    if (face == null) return 'Unavailable or uncertain';
-                    final top = face.scores.entries.reduce(
-                      (a, b) => a.value >= b.value ? a : b,
-                    );
-                    return '${top.key} · ${(top.value * 100).toStringAsFixed(1)}% model score\n${face.observations.join(' ')}';
-                  }()),
-                ),
-                if (result.behavior != null) ...[
-                  Text(
-                    'Eye & head observations',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Text('Detected blinks: ${result.behavior!.blinkCount}'),
-                  ...result.behavior!.observations.map((value) => Text(value)),
-                ],
-                if (result.voice != null)
-                  Text(voiceObservationSummary(result.voice!)),
-                if (result.faceDiagnostics != null)
-                  ExpansionTile(
-                    title: Text(
-                      'Facial quality: ${result.faceDiagnostics!.accepted}/${result.faceDiagnostics!.attempted} attempts accepted',
-                    ),
-                    children: [
-                      Text('Summary: ${result.faceDiagnostics!.summaryStatus}'),
-                      if (result.faceDiagnostics!.aggregateRejectionReason !=
-                          null)
-                        Text(
-                          'Averaged rejection: ${result.faceDiagnostics!.aggregateRejectionReason}',
-                        ),
-                      for (final e
-                          in result.faceDiagnostics!.averagedScores.entries)
-                        Text(
-                          '${e.key}: ${(e.value * 100).toStringAsFixed(1)}% averaged model score',
-                        ),
-                      ...result.faceDiagnostics!.rejections.entries.map(
-                        (e) =>
-                            Text('${e.key.replaceAll('_', ' ')}: ${e.value}'),
-                      ),
-                      ...result.faceDiagnostics!.sampleFailures.entries.map(
-                        (e) => Text(
-                          'Sampled frames - ${e.key.replaceAll('_', ' ')}: ${e.value}',
-                        ),
-                      ),
-                      const Text(
-                        'Sample failures are counted at 10 Hz; expression attempts at about 1 Hz. One quality rejection may have multiple reasons. Gates have not been relaxed.',
-                      ),
-                    ],
-                  ),
-                ExpansionTile(
-                  title: const Text('Evaluation comparisons'),
-                  children: [
-                    const Text(
-                      'Same outputs replayed with different settings. These are predictions, not accuracy results. Copy includes your transcript; store privately.',
-                    ),
-                    for (final name in [
-                      'qualityWeighted',
-                      'equalWeight',
-                      'withoutLinkedDiscount',
-                      'withoutBehaviorQuality',
-                    ])
-                      Text(
-                        '$name: ${((_comparisons ??= result.evaluationComparisons())[name] as Map?)?['emotion'] ?? 'unavailable'}',
-                      ),
-                    TextButton.icon(
-                      icon: const Icon(Icons.download),
-                      label: Text(
-                        _exporting ? 'Saving JSON…' : 'Save full JSON file',
-                      ),
-                      onPressed: _exporting ? null : _exportEvaluation,
-                    ),
-                    TextButton.icon(
-                      icon: const Icon(Icons.copy),
-                      label: const Text('Copy evaluation JSON'),
-                      onPressed: () async {
-                        try {
-                          await Clipboard.setData(
-                            ClipboardData(
-                              text: const JsonEncoder.withIndent('  ').convert(
-                                result.toJson(
-                                  reportedMood: _reportedMood,
-                                  selectedContext: _contextTags,
-                                ),
-                              ),
-                            ),
-                          );
-                          if (mounted) {
-                            _message(
-                              'Evaluation copied. Includes transcript; keep it private.',
-                            );
-                          }
-                        } catch (_) {
-                          if (mounted) {
-                            _message('Could not copy the evaluation.');
-                          }
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                ...result.warnings.map(
-                  (value) => Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(value),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            if (followUp!.assessment.shouldShowReferral)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.favorite_outline),
-                  title: const Text('Support is available'),
-                  subtitle: const Text(
-                    'You can contact a trusted person or view support options now.',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          CrisisScreen(assessment: followUp.assessment),
-                    ),
-                  ),
-                ),
-              ),
-            OutlinedButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      CbtExerciseScreen(intervention: followUp.exercise),
-                ),
-              ),
-              child: const Text('Try recommended CBT exercise'),
-            ),
-            CheckinContextChips(
-              selected: _contextTags,
-              onChanged: _saved || _saving
-                  ? null
-                  : (tag) => setState(() {
-                      if (!_contextTags.add(tag)) _contextTags.remove(tag);
-                    }),
-            ),
-            DropdownButtonFormField<String>(
-              initialValue: _reportedMood,
-              decoration: const InputDecoration(
-                labelText: 'How do you feel? (optional)',
-              ),
-              items:
-                  [
-                        'happiness',
-                        'sadness',
-                        'anger',
-                        'fear',
-                        'anxiety',
-                        'calm',
-                        'surprise',
-                        'love',
-                        'disgust',
-                        'gratitude',
-                        'loneliness',
-                      ]
-                      .map(
-                        (label) =>
-                            DropdownMenuItem(value: label, child: Text(label)),
-                      )
-                      .toList(),
-              onChanged: _saved || _saving
-                  ? null
-                  : (value) {
-                      setState(() {
-                        _reportedMood = value;
-                        _followUp = result.followUp(reportedMood: value);
-                      });
-                      _checkForUrgentSupport(result);
-                    },
-            ),
-            FilledButton(
-              onPressed: _saved || _saving ? null : _save,
-              child: Text(
-                _saved
-                    ? 'Check-in saved'
-                    : _saving
-                    ? 'Saving…'
-                    : 'Save this check-in',
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
+
+  Widget _primaryAction(bool blocked, CameraController? camera) {
+    if (_uploadedVideo != null) {
+      return FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        onPressed: blocked || !_foreground || !_consent
+            ? null
+            : _analyseUploadedVideo,
+        icon: const Icon(Icons.analytics_outlined),
+        label: const Text('Analyse uploaded video'),
+      );
+    }
+    final enabled =
+        !blocked &&
+        _foreground &&
+        _profileEnabled &&
+        camera != null &&
+        (_recording || _consent);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            backgroundColor: _recording ? kDanger : null,
+          ),
+          onPressed: !enabled
+              ? null
+              : _recording
+              ? _stop
+              : _start,
+          icon: Icon(_recording ? Icons.stop_rounded : Icons.videocam_rounded),
+          label: Text(
+            _recording ? 'Stop and analyse' : 'Record video check-in',
+          ),
+        ),
+        if (!_recording && !_busy && !_consent && _profileEnabled)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'Tick "Allow this recording to be analysed" to start.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: kText2, fontSize: 12.5),
+            ),
+          ),
+      ],
+    );
+  }
+
+  List<Widget> _resultsSection(VideoCheckinResult result) {
+    final followUp = _followUp!;
+    final statuses = ModalityStatus.fromResult(result);
+    return [
+      CombinedResultCard(result: result),
+      const SizedBox(height: 12),
+      if (followUp.assessment.shouldShowReferral) ...[
+        CheckinSection(
+          accent: kAccent2,
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 4,
+            ),
+            leading: const Icon(Icons.favorite_outline, color: kAccent2),
+            title: const Text('Support is available'),
+            subtitle: const Text(
+              'You can contact a trusted person or view support options now.',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => CrisisScreen(assessment: followUp.assessment),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => CbtExerciseScreen(intervention: followUp.exercise),
+          ),
+        ),
+        icon: const Icon(Icons.self_improvement_rounded),
+        label: const Text('Try recommended CBT exercise'),
+      ),
+      const SizedBox(height: 12),
+      CheckinSection(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionLabel(
+              'What each input found',
+              icon: Icons.layers_outlined,
+            ),
+            for (final status in statuses) ...[
+              ModalityStatusTile(status: status),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+      if (result.researchFusionRequested) ...[
+        const SizedBox(height: 12),
+        ResearchFusionCard(result: result),
+      ],
+      const SizedBox(height: 12),
+      CheckinSection(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionLabel(
+              'Words, movement and explanations',
+              icon: Icons.insights_outlined,
+            ),
+            CheckinInsights(
+              result: result,
+              showSummary: false,
+              showSignals: false,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      _moodCard(result),
+      const SizedBox(height: 12),
+      _debugCard(result),
+    ];
+  }
+
+  Widget _moodCard(VideoCheckinResult result) => CheckinSection(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionLabel('Your own mood', icon: Icons.person_outline),
+        const Text(
+          'Your answer is kept separate from the model results. A neutral expression does not mean you feel calm.',
+          style: TextStyle(color: kText2, fontSize: 12.5),
+        ),
+        const SizedBox(height: 8),
+        CheckinContextChips(
+          selected: _contextTags,
+          onChanged: _saved || _saving
+              ? null
+              : (tag) => setState(() {
+                  if (!_contextTags.add(tag)) _contextTags.remove(tag);
+                }),
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: _reportedMood,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'How do you feel? (optional)',
+          ),
+          items:
+              [
+                    'happiness',
+                    'sadness',
+                    'anger',
+                    'fear',
+                    'anxiety',
+                    'calm',
+                    'surprise',
+                    'love',
+                    'disgust',
+                    'gratitude',
+                    'loneliness',
+                  ]
+                  .map(
+                    (label) =>
+                        DropdownMenuItem(value: label, child: Text(label)),
+                  )
+                  .toList(),
+          onChanged: _saved || _saving
+              ? null
+              : (value) {
+                  setState(() {
+                    _reportedMood = value;
+                    _followUp = result.followUp(reportedMood: value);
+                  });
+                  _checkForUrgentSupport(result);
+                },
+        ),
+        const SizedBox(height: 14),
+        AnimatedSwitcher(
+          duration: motion(context, 200),
+          child: FilledButton.icon(
+            key: ValueKey(
+              _saved
+                  ? 'saved'
+                  : _saving
+                  ? 'saving'
+                  : 'save',
+            ),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+            ),
+            onPressed: _saved || _saving ? null : _save,
+            icon: Icon(
+              _saved ? Icons.check_circle_rounded : Icons.save_alt_rounded,
+            ),
+            label: Text(
+              _saved
+                  ? 'Check-in saved'
+                  : _saving
+                  ? 'Saving…'
+                  : 'Save this check-in',
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _debugCard(VideoCheckinResult result) => CheckinSection(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: const Text('Debug & evaluation details'),
+      children: [
+        ExpansionTile(
+          title: const Text('Processing timings'),
+          children: [
+            for (final e in result.timingsMs.entries)
+              Text('${e.key}: ${(e.value / 1000).toStringAsFixed(2)} s'),
+            const Text('Parallel stages overlap. Do not add these durations.'),
+            if (result.mediaDiagnostics.isNotEmpty) ...[
+              Text(
+                'Frame decoder: ${result.mediaDiagnostics['frameMethod'] ?? 'unavailable'}',
+              ),
+              Text(
+                'Extracted samples: ${result.mediaDiagnostics['returnedSamples'] ?? '?'} / ${result.mediaDiagnostics['requestedSamples'] ?? '?'}',
+              ),
+              if (result.mediaDiagnostics['compatibilityFallback'] == true)
+                const Text('Compatibility decoder used for this video.'),
+            ],
+            if (result.text?.documentAnalysis != null)
+              Text(
+                'Transcript: ${result.text!.documentAnalysis!['coveredTokens']}/${result.text!.documentAnalysis!['contentTokens']} tokens in ${result.text!.documentAnalysis!['windowCount']} windows.',
+              ),
+            Text(
+              'Audio explanation: ${result.voice?.explanation?['status'] ?? 'not requested or unavailable'}',
+            ),
+          ],
+        ),
+        FaceCropPreviewPanel(previews: _cropPreviews),
+        if (result.fusion == null) const Text('Not enough evidence'),
+        if (result.fusion != null)
+          FusionSummary(
+            result: result.fusion!,
+            supportedSubset: _supportedSubset,
+          ),
+        if (result.behavior != null) ...[
+          Text(
+            'Eye and head movement',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Text('Detected blinks: ${result.behavior!.blinkCount}'),
+          ...result.behavior!.observations.map((value) => Text(value)),
+        ],
+        if (result.voice != null) Text(voiceObservationSummary(result.voice!)),
+        if (result.faceDiagnostics != null)
+          ExpansionTile(
+            title: Text(
+              'Facial quality: ${result.faceDiagnostics!.accepted}/${result.faceDiagnostics!.attempted} attempts accepted',
+            ),
+            children: [
+              Text('Summary: ${result.faceDiagnostics!.summaryStatus}'),
+              if (result.faceDiagnostics!.aggregateRejectionReason != null)
+                Text(
+                  'Averaged rejection: ${result.faceDiagnostics!.aggregateRejectionReason}',
+                ),
+              for (final e in result.faceDiagnostics!.averagedScores.entries)
+                Text(
+                  '${e.key}: ${(e.value * 100).toStringAsFixed(1)}% averaged model score',
+                ),
+              ...result.faceDiagnostics!.rejections.entries.map(
+                (e) => Text('${e.key.replaceAll('_', ' ')}: ${e.value}'),
+              ),
+              ...result.faceDiagnostics!.sampleFailures.entries.map(
+                (e) => Text(
+                  'Sampled frames - ${e.key.replaceAll('_', ' ')}: ${e.value}',
+                ),
+              ),
+              const Text(
+                'Sample failures are counted at 10 Hz; expression attempts at about 1 Hz. One quality rejection may have multiple reasons. Gates have not been relaxed.',
+              ),
+            ],
+          ),
+        ExpansionTile(
+          title: const Text('Evaluation comparisons'),
+          children: [
+            const Text(
+              'Same outputs replayed with different settings. These are predictions, not accuracy results. Copy includes your transcript; store privately.',
+            ),
+            for (final name in [
+              'qualityWeighted',
+              'equalWeight',
+              'withoutLinkedDiscount',
+              'withoutBehaviorQuality',
+            ])
+              Text(
+                '$name: ${((_comparisons ??= result.evaluationComparisons())[name] as Map?)?['emotion'] ?? 'unavailable'}',
+              ),
+            TextButton.icon(
+              icon: const Icon(Icons.download),
+              label: Text(_exporting ? 'Saving JSON…' : 'Save full JSON file'),
+              onPressed: _exporting ? null : _exportEvaluation,
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.copy),
+              label: const Text('Copy evaluation JSON'),
+              onPressed: () async {
+                try {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: const JsonEncoder.withIndent('  ').convert(
+                        result.toJson(
+                          reportedMood: _reportedMood,
+                          selectedContext: _contextTags,
+                        ),
+                      ),
+                    ),
+                  );
+                  if (mounted) {
+                    _message(
+                      'Evaluation copied. Includes transcript; keep it private.',
+                    );
+                  }
+                } catch (_) {
+                  if (mounted) _message('Could not copy the evaluation.');
+                }
+              },
+            ),
+          ],
+        ),
+        ...result.warnings.map(
+          (value) => Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(value),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    ),
+  );
 }

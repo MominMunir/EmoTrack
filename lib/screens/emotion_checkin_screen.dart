@@ -759,47 +759,7 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Center(
-          child: Column(
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  gradient: kGradPrimary,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  _emojiForLabel(_primaryEmotionLabel) ?? '😌',
-                  style: const TextStyle(fontSize: 40),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _primaryEmotionLabel?.capitalizeFirst ??
-                    'Not enough information',
-                style: textTheme.headlineSmall?.copyWith(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: kText,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _primaryEmotionConfidence != null
-                    ? '${(_primaryEmotionConfidence! * 100).toStringAsFixed(1)}% confidence · ${_modalityIndex == 1 ? "voice" : "text"} signal'
-                    : (_selectedMoodIndex >= 0
-                          ? 'Your reported mood - not a model prediction'
-                          : 'No reliable estimate. Your feelings still matter.'),
-                style: textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  color: kText2,
-                ),
-              ),
-            ],
-          ),
-        ),
+        _OutcomeHeader(outcome: _checkinOutcome, emojiFor: _emojiForLabel),
         const SizedBox(height: 20),
         // ── XAI: highlighted input text + keyword summary ──────────────────
         // Show for text mode, or voice mode when a transcript was captured.
@@ -808,7 +768,9 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
                     (_voiceEmotionResult?.hasTranscript ?? false))) &&
             _textController.text.trim().isNotEmpty) ...[
           Text(
-            'What influenced this result',
+            _textEmotionResult == null
+                ? 'What you wrote'
+                : 'What influenced the text model estimate',
             style: textTheme.titleSmall?.copyWith(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -1283,6 +1245,20 @@ class _EmotionCheckInScreenState extends State<EmotionCheckInScreen> {
           : null,
     );
   }
+
+  CheckinOutcome get _checkinOutcome => checkinOutcome(
+    reportedMood: _selectedMoodIndex >= 0
+        ? _moodLabels[_selectedMoodIndex]
+        : null,
+    textEstimate: _textEmotionResult?.label,
+    textScore: _textEmotionResult?.confidence,
+    reliableVoiceEstimate: _voiceEmotionResult?.isReliable == true
+        ? _mapVoiceLabel(_voiceEmotionResult!.emotion)
+        : null,
+    voiceScore: _voiceEmotionResult?.isReliable == true
+        ? _voiceEmotionResult!.confidence
+        : null,
+  );
 
   /// Confidence for the primary emotion.
   double? get _primaryEmotionConfidence {
@@ -1786,6 +1762,183 @@ class _HighlightedTextView extends StatelessWidget {
     }
     return spans;
   }
+}
+
+/// Shows the user's own mood and the model estimate as two labelled results.
+class _OutcomeHeader extends StatelessWidget {
+  const _OutcomeHeader({required this.outcome, required this.emojiFor});
+  final CheckinOutcome outcome;
+  final String? Function(String?) emojiFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final report = outcome.reportedMood;
+    final model = outcome.modelLabel;
+    final score = outcome.modelScore;
+    final tiles = <Widget>[
+      if (report != null)
+        _OutcomeTile(
+          title: 'Your mood',
+          badge: 'Saved as check-in mood',
+          emoji: emojiFor(report) ?? '🙂',
+          label: report.capitalizeFirst,
+          detail: 'Your own answer. Not a model prediction.',
+          highlighted: true,
+        ),
+      if (model != null)
+        _OutcomeTile(
+          title: outcome.modelTitle,
+          badge: report == null
+              ? 'Saved as check-in mood'
+              : 'Saved for comparison',
+          emoji: emojiFor(model) ?? '🤖',
+          label: model.capitalizeFirst,
+          detail: score == null
+              ? 'From the ${outcome.modelSource} model.'
+              : '${(score * 100).toStringAsFixed(1)}% model score. '
+                    'How strongly the model leaned to this label, not certainty about how you feel.',
+          highlighted: report == null,
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (tiles.isEmpty)
+          const _OutcomeTile(
+            title: 'Result',
+            emoji: '😌',
+            label: 'Not enough information',
+            detail: 'No mood was picked and no model estimate was available.',
+            highlighted: false,
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final sideBySide =
+                  tiles.length == 2 &&
+                  constraints.maxWidth >= 340 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 18;
+              if (!sideBySide) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < tiles.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      tiles[i],
+                    ],
+                  ],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: tiles[0]),
+                    const SizedBox(width: 10),
+                    Expanded(child: tiles[1]),
+                  ],
+                ),
+              );
+            },
+          ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              outcome.agreement == CheckinAgreement.differ
+                  ? Icons.compare_arrows_rounded
+                  : Icons.info_outline_rounded,
+              size: 18,
+              color: kText2,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                outcome.note,
+                style: const TextStyle(color: kText2, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _OutcomeTile extends StatelessWidget {
+  const _OutcomeTile({
+    required this.title,
+    required this.emoji,
+    required this.label,
+    required this.detail,
+    required this.highlighted,
+    this.badge,
+  });
+  final String title, emoji, label, detail;
+  final String? badge;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: '$title: $label. ${badge ?? ''}. $detail',
+    excludeSemantics: true,
+    child: Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kSurface2,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: highlighted ? kAccent.withValues(alpha: .6) : kBorder,
+          width: highlighted ? 1.4 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: kText2,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(emoji, style: const TextStyle(fontSize: 28)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: kText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (badge != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              badge!,
+              style: TextStyle(
+                color: highlighted ? kAccent : kText2,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: 4),
+          Text(detail, style: const TextStyle(color: kText2, fontSize: 12)),
+        ],
+      ),
+    ),
+  );
 }
 
 class _SignalRow extends StatelessWidget {

@@ -176,15 +176,19 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
                 (c) => c.lensDirection == CameraLensDirection.front,
                 orElse: () => _cameras.first,
               );
+        // HD keeps the preview and recording sharp. With medium, CameraX
+        // records SD video and drops the shared session to SD when the
+        // recording starts. Analysis frames are still scaled to 640 px.
         final camera = CameraController(
           description,
-          ResolutionPreset.medium,
+          ResolutionPreset.high,
           enableAudio: true,
           imageFormatGroup: ImageFormatGroup.nv21,
         );
         try {
           await camera.initialize();
           await camera.lockCaptureOrientation(DeviceOrientation.portraitUp);
+          unawaited(_meterForFace(camera));
           if (!mounted || !_foreground || generation != _generation) {
             await camera.dispose();
             return;
@@ -212,6 +216,28 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
           _camera == null) {
         unawaited(_initCamera());
       }
+    }
+  }
+
+  /// Best-effort auto exposure and focus centred where the face usually is.
+  /// Unsupported devices keep the camera's default metering.
+  Future<void> _meterForFace(CameraController camera) async {
+    const faceArea = Offset(.5, .4);
+    try {
+      await camera.setExposureMode(ExposureMode.auto);
+      await camera.setFocusMode(FocusMode.auto);
+      if (camera.value.exposurePointSupported) {
+        await camera
+            .setExposurePoint(faceArea)
+            .timeout(const Duration(seconds: 2));
+      }
+      if (camera.value.focusPointSupported) {
+        await camera
+            .setFocusPoint(faceArea)
+            .timeout(const Duration(seconds: 2));
+      }
+    } catch (_) {
+      // Metering is an improvement only; recording continues without it.
     }
   }
 
@@ -325,6 +351,9 @@ class _VideoCheckinScreenState extends State<VideoCheckinScreen>
         await _outlines.stop();
         if (!mounted || !_foreground || generation != _generation) return;
         await camera.startVideoRecording();
+        // Binding the video stream restarts auto-exposure. Meter on the face
+        // area again so a bright background does not darken the face.
+        unawaited(_meterForFace(camera));
       });
       if (!mounted || !_foreground || generation != _generation) return;
       _clock
